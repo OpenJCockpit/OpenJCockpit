@@ -46,6 +46,12 @@ public class GitWorkspaceProperties {
         /** {@code mcp_servers} entry in the LiteLLM config. */
         private String serverId = "openjcockpit_git";
         private Duration timeout = Duration.ofSeconds(180);
+        /**
+         * Also send ai-control's Keycloak service token ({@code Authorization: Bearer <token>}) on every MCP call,
+         * for a proxy that authenticates callers in front of LiteLLM (e.g. OAuth2 Proxy). The virtual key stays
+         * in {@code x-litellm-api-key}. Off: LiteLLM is reached directly with the virtual key only.
+         */
+        private boolean keycloakAuthEnabled = false;
 
         public String getBaseUrl() { return baseUrl; }
         public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
@@ -55,5 +61,7 @@ public class GitWorkspaceProperties {
         public void setServerId(String serverId) { this.serverId = serverId; }
         public Duration getTimeout() { return timeout; }
         public void setTimeout(Duration timeout) { this.timeout = timeout; }
+        public boolean isKeycloakAuthEnabled() { return keycloakAuthEnabled; }
+        public void setKeycloakAuthEnabled(boolean keycloakAuthEnabled) { this.keycloakAuthEnabled = keycloakAuthEnabled; }
     }
 }

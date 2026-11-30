@@ -31,6 +31,7 @@ helps you find them.
 | `LITELLM_VIRTUAL_KEY` | `sk-openjcockpit-embabel-local` | [LLM providers](../integrations/llm-providers.md#litellm-gateway) |
 | `LITELLM_A2A_KEY` | `sk-openjcockpit-a2a-local` | [A2A agents](../integrations/a2a-agents.md) |
 | `LITELLM_AI_CONTROL_KEY` | `sk-openjcockpit-ai-control-local` | [MCP tools](../integrations/mcp-tools.md#how-it-is-reached) |
+| `LITELLM_MCP_KEYCLOAK_AUTH_ENABLED` | `false` | `true`: `ai-control-service` also sends its Keycloak service token (`Authorization: Bearer`) on every git MCP call, for an OAuth2 Proxy in front of LiteLLM. [MCP tools](../integrations/mcp-tools.md#litellm-behind-an-authenticating-proxy-oauth2-proxy) |
 | `LITELLM_UI_USERNAME` / `LITELLM_UI_PASSWORD` | `ricky` / `Welkom01!` | [LLM providers](../integrations/llm-providers.md#litellm-gateway) |
 | `LITELLM_PUBLIC_URL` | `http://localhost:4100` | [A2A agents](../integrations/a2a-agents.md#the-agent-catalogue) |
 | `AI_PROVIDER` | `LiteLLM` | [Choosing the AI provider](../integrations/llm-providers.md#choosing-the-ai-provider) |
