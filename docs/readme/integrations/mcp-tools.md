@@ -49,15 +49,15 @@ curl -s -H "Authorization: Bearer $LITELLM_VIRTUAL_KEY" http://localhost:4100/mc
 
 See [`infrastructure/litellm/README.md`](../../../infrastructure/litellm/README.md#git-mcp-server).
 
-### LiteLLM behind an authenticating proxy (OAuth2 Proxy)
+### LiteLLM behind an authenticating proxy
 
-When the gateway is published behind Nginx and OAuth2 Proxy (for example `https://llm.<domain>` with
+When the gateway is published behind Nginx and a proxy (for example `https://llm.<domain>` with
 `skip_jwt_bearer_tokens = true` and `^/mcp-rest/` as an API route), a request without a valid Keycloak JWT is
-rejected *before* it reaches LiteLLM. `ai-control-service` then has to send two credentials on every git MCP call:
+rejected *before* it reaches the LLM gateway. `ai-control-service` then has to send two credentials on every git MCP call:
 
 | Header | Value | Purpose |
 | --- | --- | --- |
-| `Authorization` | `Bearer <Keycloak access token>` | **Authentication** of the calling service at OAuth2 Proxy. |
+| `Authorization` | `Bearer <Keycloak access token>` | **Authentication** of the calling service at the proxy. |
 | `x-litellm-api-key` | `Bearer <LITELLM_AI_CONTROL_KEY>` | **Authorization** in LiteLLM: the key's own MCP permissions (git MCP server only). |
 
 Set `LITELLM_MCP_KEYCLOAK_AUTH_ENABLED=true` (property
