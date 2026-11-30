@@ -327,6 +327,8 @@ services:
       # and start the workflow in embabel with ai-control's own service identity (seeded by local-seed).
       LITELLM_MCP_BASE_URL: http://litellm:4000
       LITELLM_AI_CONTROL_KEY: *litellm-ai-control-key
+      # LiteLLM is reached directly here: no Keycloak token on the MCP calls unless explicitly switched on.
+      LITELLM_MCP_KEYCLOAK_AUTH_ENABLED: ${LITELLM_MCP_KEYCLOAK_AUTH_ENABLED:-false}
       AI_CONTROL_SERVICE_CLIENT_SECRET: *ai-control-client-secret
       # The Keycloak settings; ENABLE_KEYCLOAK=false permits every request without a token
       ENABLE_KEYCLOAK: ${ENABLE_KEYCLOAK:-true}

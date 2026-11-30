@@ -311,6 +311,8 @@ services:
       WORKFLOW_WORKSPACE_BASE: /workflow-workspaces
       LITELLM_MCP_BASE_URL: *litellm
       LITELLM_AI_CONTROL_KEY: ${LITELLM_AI_CONTROL_KEY:?}
+      # true only when an authenticating proxy (OAuth2 Proxy) sits in front of LiteLLM; here it is internal.
+      LITELLM_MCP_KEYCLOAK_AUTH_ENABLED: ${LITELLM_MCP_KEYCLOAK_AUTH_ENABLED:-false}
       AI_CONTROL_SERVICE_TOKEN_URL: *token-url
       AI_CONTROL_SERVICE_CLIENT_ID: openjcockpit-ai-control
       AI_CONTROL_SERVICE_CLIENT_SECRET: ${AI_CONTROL_CLIENT_SECRET:?}

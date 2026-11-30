@@ -145,6 +145,29 @@ The log says "policy decision unavailable".
 - **Fix:** `docker pull eclipse-temurin:25-jre`
 - **More:** [Git integration](../workflows/git-integration.md#known-limitations-of-workspace-runs)
 
+### Workspace preparation fails with `GIT_CLONE_FAILED: MCP tool git_create_branch via LiteLLM failed with HTTP 401`
+
+Read the signals together:
+
+```
+Git repository ACCESSIBLE              (ai-control log: git-check ... outcome=ACCESSIBLE)
++ MCP git_create_branch HTTP 401
++ OAuth2 Proxy "No valid authentication in request"
+= missing or invalid service-to-service authentication between ai-control-service and the LiteLLM gateway
+```
+
+A `GIT_CLONE_FAILED` without these signals (repository not accessible, `403`/`404` from the git MCP server, a
+tool error in the result) is usually *not* an authentication problem; see the next entry.
+
+- **Cause:** LiteLLM sits behind OAuth2 Proxy, but ai-control sends only its virtual key, or its Keycloak token
+  is refused (wrong audience, expired secret).
+- **Fix:** set `LITELLM_MCP_KEYCLOAK_AUTH_ENABLED=true` and check the service identity
+  (`AI_CONTROL_SERVICE_TOKEN_URL`, client id, `AI_CONTROL_SERVICE_CLIENT_SECRET`) and that its token carries
+  the audience OAuth2 Proxy expects. With the switch on but no token, the error reads `no Keycloak token`
+  instead of `HTTP 401`. A `401`/`403` from LiteLLM itself (past the proxy) points at `LITELLM_AI_CONTROL_KEY`
+  or its MCP server grant.
+- **More:** [MCP tools](../integrations/mcp-tools.md#litellm-behind-an-authenticating-proxy-oauth2-proxy)
+
 ### A dashboard start on a project returns `502`
 
 - **Cause:** cloning the project repository failed because of the URL or the credential.

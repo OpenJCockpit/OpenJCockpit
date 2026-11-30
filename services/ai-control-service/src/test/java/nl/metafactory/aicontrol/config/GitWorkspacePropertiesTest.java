@@ -1,9 +1,12 @@
 package nl.metafactory.aicontrol.config;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
+import org.springframework.core.io.FileSystemResource;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 
@@ -21,7 +24,8 @@ class GitWorkspacePropertiesTest {
                 "openjcockpit.git-workspace.gateway.base-url", "http://litellm:4000",
                 "openjcockpit.git-workspace.gateway.api-key", "sk-git",
                 "openjcockpit.git-workspace.gateway.server-id", "git",
-                "openjcockpit.git-workspace.gateway.timeout", "30s"));
+                "openjcockpit.git-workspace.gateway.timeout", "30s",
+                "openjcockpit.git-workspace.gateway.keycloak-auth-enabled", "true"));
 
         var properties = new Binder(source).bind("openjcockpit.git-workspace", GitWorkspaceProperties.class).get();
 
@@ -33,6 +37,7 @@ class GitWorkspacePropertiesTest {
         assertThat(properties.getGateway().getApiKey()).isEqualTo("sk-git");
         assertThat(properties.getGateway().getServerId()).isEqualTo("git");
         assertThat(properties.getGateway().getTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(properties.getGateway().isKeycloakAuthEnabled()).isTrue();
     }
 
     @Test
@@ -42,5 +47,26 @@ class GitWorkspacePropertiesTest {
         assertThat(properties.getCredentialClientId()).isEqualTo("openjcockpit-git-mcp");
         assertThat(properties.getGateway().getServerId()).isEqualTo("openjcockpit_git");
         assertThat(properties.getGateway().getTimeout()).isEqualTo(Duration.ofSeconds(180));
+        assertThat(properties.getGateway().isKeycloakAuthEnabled()).isFalse();
+    }
+
+    @Test
+    void keycloakAuthOfTheGatewayIsOffUnlessConfigured() {
+        var source = new MapConfigurationPropertySource(Map.of(
+                "openjcockpit.git-workspace.gateway.base-url", "http://litellm:4000"));
+
+        var properties = new Binder(source).bind("openjcockpit.git-workspace", GitWorkspaceProperties.class).get();
+
+        assertThat(properties.getGateway().isKeycloakAuthEnabled()).isFalse();
+    }
+
+    @Test
+    void theRealApplicationYamlExposesTheSwitchOffByDefault() {
+        var factory = new YamlPropertiesFactoryBean();
+        factory.setResources(new FileSystemResource(
+                Path.of(System.getProperty("user.dir"), "src", "main", "resources", "application.yml")));
+
+        assertThat(factory.getObject().getProperty("openjcockpit.git-workspace.gateway.keycloak-auth-enabled"))
+                .isEqualTo("${LITELLM_MCP_KEYCLOAK_AUTH_ENABLED:false}");
     }
 }

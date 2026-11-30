@@ -49,6 +49,46 @@ curl -s -H "Authorization: Bearer $LITELLM_VIRTUAL_KEY" http://localhost:4100/mc
 
 See [`infrastructure/litellm/README.md`](../../../infrastructure/litellm/README.md#git-mcp-server).
 
+### LiteLLM behind an authenticating proxy
+
+When the gateway is published behind Nginx and a proxy (for example `https://llm.<domain>` with
+`skip_jwt_bearer_tokens = true` and `^/mcp-rest/` as an API route), a request without a valid Keycloak JWT is
+rejected *before* it reaches the LLM gateway. `ai-control-service` then has to send two credentials on every git MCP call:
+
+| Header | Value | Purpose |
+| --- | --- | --- |
+| `Authorization` | `Bearer <Keycloak access token>` | **Authentication** of the calling service at the proxy. |
+| `x-litellm-api-key` | `Bearer <LITELLM_AI_CONTROL_KEY>` | **Authorization** in LiteLLM: the key's own MCP permissions (git MCP server only). |
+
+Set `LITELLM_MCP_KEYCLOAK_AUTH_ENABLED=true` (property
+`openjcockpit.git-workspace.gateway.keycloak-auth-enabled`, default `false`). The token is ai-control's existing
+service identity (`openjcockpit.git-workspace.service-identity`: `AI_CONTROL_SERVICE_TOKEN_URL`,
+`KEYCLOAK_CLIENT_ID` / `AI_CONTROL_SERVICE_CLIENT_ID`, `AI_CONTROL_SERVICE_CLIENT_SECRET`), obtained with the
+`client_credentials` grant and cached until shortly before it expires; it is fetched per call, so an expired token
+is renewed. It applies to every tool of the gateway (`git_create_branch`, `git_read_file`, `git_list_files`,
+`git_write_file`, `git_commit`, `git_push`, ...).
+
+- **Off (default):** only `x-litellm-api-key` is sent, no token is requested. Use it whenever LiteLLM is reached
+  directly (local Compose, `deploy/compose`, Kubernetes: `http://litellm:4000`).
+- **On without a usable service identity** (secret missing, token endpoint down or refusing): the call fails
+  closed with `MCP tool <tool> via LiteLLM: no Keycloak token (...)`; nothing is sent to the gateway. Tokens,
+  secrets and keys are never logged or put in error messages.
+
+Keycloak prerequisites (realm of the deployment, e.g. `cockpit`):
+
+1. Client `openjcockpit-ai-control` is confidential (*Client authentication* on) with *Service accounts roles*
+   on (`client_credentials`).
+2. Its access tokens carry the audience OAuth2 Proxy expects (e.g. `cockpit-llm`): add a client scope such as
+   `cockpit-llm-audience` with an *Audience* mapper (included client audience `cockpit-llm`, *Add to access token*
+   on) as a **default** client scope of `openjcockpit-ai-control`.
+3. Check: request a token with `client_credentials` and verify that `aud` contains `cockpit-llm` and `azp` is
+   `openjcockpit-ai-control`.
+
+The proxy must leave `x-litellm-api-key` untouched, and LiteLLM must enforce the permissions of *that* key. If the
+proxy additionally injects a fixed gateway credential in `Authorization` after validating the JWT, make sure that
+credential cannot stand in for a missing or invalid `x-litellm-api-key`: a request with a bad virtual key must be
+refused, not run with the proxy's (admin) credential.
+
 ### Git credentials never pass through an LLM
 
 No Git tool takes a username or token argument. For job workspaces (`workspaceKey=job-<uuid>`),

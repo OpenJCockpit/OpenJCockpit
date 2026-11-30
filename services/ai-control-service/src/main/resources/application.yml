@@ -124,6 +124,9 @@ openjcockpit:
       base-url: ${LITELLM_MCP_BASE_URL:}
       api-key: ${LITELLM_AI_CONTROL_KEY:}
       server-id: ${LITELLM_GIT_MCP_SERVER_ID:openjcockpit_git}
+      # true: also send the service-identity token (Authorization: Bearer) on every MCP call, for a proxy that
+      # authenticates callers in front of LiteLLM (OAuth2 Proxy). false: LiteLLM reached directly, virtual key only.
+      keycloak-auth-enabled: ${LITELLM_MCP_KEYCLOAK_AUTH_ENABLED:false}
   skills-marketplace:
     request-timeout-seconds: ${SKILLS_MARKETPLACE_REQUEST_TIMEOUT_SECONDS:5}
     connect-timeout-seconds: ${SKILLS_MARKETPLACE_CONNECT_TIMEOUT_SECONDS:2}
