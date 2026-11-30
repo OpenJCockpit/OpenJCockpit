@@ -100,7 +100,7 @@ services:
 
   opa:
     <<: *hardened
-    image: openpolicyagent/opa:1.22.4@sha256:ff50f50332ff9e722ffafe2658c195ced1f9b6d4f3064000c2ecfa8cdf7acccf
+    image: openpolicyagent/opa:1.23.0@sha256:e9feba5a5a7c563f8f2f99a14561f0eb828a49b952ef1f4be1a7a8260c7341c0
     read_only: true
     user: "1000:1000"
     command: ["run", "--server", "--addr=0.0.0.0:8181", "--config-file=/config/config.yaml",
@@ -153,7 +153,7 @@ services:
 
   litellm:
     <<: *hardened
-    image: ghcr.io/berriai/litellm:1.110.2@sha256:ef798594ca3db8d81bad2e1439f536f49b71fe095ee9f20416f5e149b4e22035
+    image: ghcr.io/berriai/litellm:1.111.1@sha256:83ead050a8e93842f3468a6cad3c43a0abb267915cdc84a0db8354cfd42dfd7c
     environment:
       CONFIG_FILE_PATH: /app/config.yaml
       DATABASE_URL: postgresql://litellm_app:${LITELLM_DB_PASSWORD:?}@postgres:5432/litellm
