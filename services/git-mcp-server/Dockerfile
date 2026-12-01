@@ -3,7 +3,7 @@
 # parallel builds each fetch the full dependency set). Without it this empty stage is used.
 FROM scratch AS maven-repository
 
-FROM --platform=$BUILDPLATFORM maven:3.10-eclipse-temurin-25@sha256:84bd96155bf37d1be2858433aee89320f487c2d21faf06406640e7dc2b82d686 AS build
+FROM --platform=$BUILDPLATFORM maven:3.10-eclipse-temurin-25@sha256:b5f7a0e2a3a55252ff2f5cd57c8be29c4c7d857cddcbfbcf43fb990b84040022 AS build
 WORKDIR /workspace
 COPY . .
 RUN --mount=type=bind,from=maven-repository,target=/maven-repository \
