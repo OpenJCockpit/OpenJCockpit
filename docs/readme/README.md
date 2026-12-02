@@ -19,7 +19,7 @@ topics.
 | --- | --- | --- |
 | **Understand the platform** | [Overview](concepts/overview.md) | [Architecture](concepts/architecture.md) |
 | **Try it locally** | [Quickstart](getting-started/quickstart.md) | [Authentication](getting-started/authentication.md), [LLM providers](integrations/llm-providers.md) |
-| **Build with agents and workflows** | [Agents and workflows](workflows/agents-and-workflows.md) | [Spec-driven development](workflows/spec-driven-development.md), [Agents and A2A](integrations/a2a-agents.md), [Git integration](workflows/git-integration.md), [Spec queue](workflows/spec-queue.md) |
+| **Build with agents and workflows** | [Agents and workflows](workflows/agents-and-workflows.md) | [Spec-driven development](workflows/spec-driven-development.md), [Agents and A2A](integrations/a2a-agents.md), [Git integration](workflows/git-integration.md), [Spec queue](workflows/spec-queue.md), [ControlTower](workflows/controltower.md) |
 | **Configure governance** | [Policy enforcement](governance/policy-enforcement.md) | [Approval gates](governance/approval-gates.md), [MCP tools](integrations/mcp-tools.md), [Security considerations](governance/security-considerations.md) |
 | **Extend the platform** | [Agents and A2A](integrations/a2a-agents.md) | [Skills Hub](integrations/skills-marketplace.md), [MCP tools](integrations/mcp-tools.md), [Local development](development/local-development.md) |
 | **Operate and troubleshoot** | [Troubleshooting](operations/troubleshooting.md) | [Runbooks](operations/runbooks.md), [Known limitations](operations/known-limitations.md), [Configuration reference](reference/configuration-reference.md) |
@@ -44,6 +44,7 @@ topics.
 - [Agents and workflows](workflows/agents-and-workflows.md): execution model, default workflows, prompts, groups, export/import, chaining.
 - [Spec-driven development](workflows/spec-driven-development.md): specs in project repositories and the spec folder rules.
 - [Spec queue](workflows/spec-queue.md): sequential spec processing and auto-merge.
+- [ControlTower](workflows/controltower.md): interview-first discovery that turns interviews into small, dependency-aware specs.
 - [Git integration](workflows/git-integration.md): workspaces, branches, checkpoints, tickets, credentials, pull requests.
 
 ### Governance

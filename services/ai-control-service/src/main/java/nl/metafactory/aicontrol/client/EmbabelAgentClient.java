@@ -375,6 +375,16 @@ public class EmbabelAgentClient {
 
     // ── OPA configuration ────────────────────────────────────────────────────
 
+    /**
+     * Asks the agent service's policy decision point about a ControlTower step, as the current user (their
+     * token is relayed). Errors propagate: the caller must fail closed.
+     */
+    public nl.metafactory.common.policy.DiscoveryDecisionResult decideDiscoveryPolicy(
+            nl.metafactory.common.policy.DiscoveryDecisionRequest request) {
+        return webClient.post().uri("/api/policy-decisions/discovery").bodyValue(request).retrieve()
+                .bodyToMono(nl.metafactory.common.policy.DiscoveryDecisionResult.class).block();
+    }
+
     public OpaConfigDto getOpaConfig() {
         return webClient.get().uri("/api/opa-config").retrieve()
                 .bodyToMono(OpaConfigDto.class).block();

@@ -79,31 +79,15 @@ class KeycloakRealmSeedContractTest {
     }
 
     @Test
-    void dashboardTokensCarryTheControlTowerAudience() {
-        JsonNode mappers = clientNamed("openjcockpit").path("protocolMappers");
-        boolean found = false;
-        for (JsonNode m : mappers) {
-            if ("oidc-audience-mapper".equals(m.path("protocolMapper").asString())
-                    && "openjcontroltower".equals(m.path("config").path("included.custom.audience").asString())
-                    && "true".equals(m.path("config").path("access.token.claim").asString())) {
-                found = true;
-            }
-        }
-        assertThat(found).as("audience mapper for openjcontroltower on client openjcockpit").isTrue();
-    }
-
-    @Test
-    void theServiceClientSeedGrantsControlTowerTheOperatorRoleAndTheAudienceForExistingRealms() throws Exception {
+    void noLegacyControlTowerClientOrAudienceIsSeeded() throws Exception {
+        assertThat(clientNamed("openjcockpit").path("protocolMappers").toString()).doesNotContain("openjcontroltower");
         Path dir = Paths.get(System.getProperty("user.dir")).toAbsolutePath();
         while (dir != null && !Files.exists(dir.resolve("infrastructure/local-seed/keycloak-service-clients.sh"))) {
             dir = dir.getParent();
         }
         assertThat(dir).isNotNull();
-        String script = Files.readString(dir.resolve("infrastructure/local-seed/keycloak-service-clients.sh"));
-        assertThat(script).contains("CONTROLTOWER_CLIENT_ID:-openjcontroltower-service")
-                .contains("CONTROLTOWER_SERVICE_ROLE:-" + OPERATOR_ROLE)
-                .contains("CONTROLTOWER_AUDIENCE:-openjcontroltower")
-                .contains("oidc-audience-mapper");
+        assertThat(Files.readString(dir.resolve("infrastructure/local-seed/keycloak-service-clients.sh")))
+                .doesNotContain("openjcontroltower");
     }
 
     private static JsonNode clientNamed(String clientId) {

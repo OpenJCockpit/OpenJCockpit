@@ -42,6 +42,11 @@ The OPA client settings can also be viewed and changed in the dashboard's Workfl
 [`workflow_decision.rego`](../../../infrastructure/opa/policies/workflow_decision.rego) is explicitly
 *a starting point, not final governance logic*. Rules are evaluated top to bottom:
 
+0. **ControlTower step** (`discovery.spec.approve`, `discovery.queue.dispatch`): decided by the rules in
+   [`discovery_decision.rego`](../../../infrastructure/opa/policies/discovery_decision.rego) (writer roles,
+   four-eyes, minimum acceptance criteria, secret detection, dispatch freeze). Denied with every reason
+   joined, or allowed, tag `controltower`. These steps carry no workflow id. See
+   [ControlTower](../workflows/controltower.md#policies).
 1. **Missing identifier** (`workflowId`) → denied, risk `medium`. `customerId` is optional.
 2. **Forbidden tool operation** (guardrail): a tool call whose operation is destructive or rewrites history
    (`force_push`, `reset_hard`, `reset`, `rebase`, `delete_branch`, `delete_repository`, `exec`, `shell`,

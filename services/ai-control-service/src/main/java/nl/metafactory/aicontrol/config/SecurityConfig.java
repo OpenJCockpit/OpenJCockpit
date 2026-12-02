@@ -66,7 +66,11 @@ public class SecurityConfig {
             "/api/workflow-executions/*/decision-logs",
             "/api/workflow-groups", "/api/workflow-groups/*",
             "/api/opa-config", "/api/opa-config/health",
-            "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services"};
+            "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services",
+            "/api/discovery-templates", "/api/discovery-spec-templates",
+            "/api/projects/*/discovery/interviews", "/api/projects/*/discovery/interviews/*",
+            "/api/projects/*/discovery/specs", "/api/projects/*/discovery/graph",
+            "/api/projects/*/discovery/dispatch-proposal"};
 
     private final CorsConfigurationSource corsConfigurationSource;
     private final ProjectAccessPolicy projectAccessPolicy;
@@ -132,7 +136,16 @@ public class SecurityConfig {
                         "/api/projects/*/spec-queue/resume").hasRole(OPERATOR)
                 .requestMatchers(PATCH, "/api/projects/*/spec-queue/items/*").hasRole(OPERATOR)
                 .requestMatchers(DELETE, "/api/projects/*/spec-queue/items/*").hasRole(OPERATOR)
-                .requestMatchers(PUT, "/api/projects/*/spec-queue/order").hasRole(OPERATOR);
+                .requestMatchers(PUT, "/api/projects/*/spec-queue/order").hasRole(OPERATOR)
+                // ControlTower: interview templates, interviews, spec generation, approval and dispatch.
+                .requestMatchers(POST, "/api/discovery-templates", "/api/discovery-spec-templates").hasRole(OPERATOR)
+                .requestMatchers(PUT, "/api/discovery-templates/*").hasRole(OPERATOR)
+                .requestMatchers(DELETE, "/api/discovery-templates/*").hasRole(OPERATOR)
+                .requestMatchers(POST, "/api/projects/*/discovery/interviews",
+                        "/api/projects/*/discovery/interviews/*/answers",
+                        "/api/projects/*/discovery/interviews/*/generate",
+                        "/api/projects/*/discovery/specs/*/approve",
+                        "/api/projects/*/discovery/dispatch").hasRole(OPERATOR);
 
         // ── viewer: read-only ───────────────────────────────────────────────────────
         // Listed one by one (no /api/** wildcard), so a new read endpoint is denied until it is added here.

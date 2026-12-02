@@ -94,6 +94,15 @@ Application properties without a Compose variable:
 | `SPEC_QUEUE_POLL_INTERVAL` | `PT20S` | [Spec queue](../workflows/spec-queue.md#configuration) |
 | `SPEC_QUEUE_START_LEASE`, `SPEC_QUEUE_MERGE_LEASE`, `SPEC_QUEUE_MERGE_WAIT_TIMEOUT`, `SPEC_QUEUE_EMBABEL_TIMEOUT`, `SPEC_QUEUE_GITHUB_TIMEOUT` | application defaults only | [Spec queue](../workflows/spec-queue.md#configuration) |
 
+## ControlTower
+
+| Variable | Default | Docs |
+| --- | --- | --- |
+| `CONTROLTOWER_ASSISTANT_MODE` | `embabel` | [ControlTower](../workflows/controltower.md#configuration) |
+| `CONTROLTOWER_ASSESS_WORKFLOW_ID`, `CONTROLTOWER_DECOMPOSE_WORKFLOW_ID`, `CONTROLTOWER_ASSISTANT_RUN_TIMEOUT` | `wf-discovery-assess`, `wf-discovery-decompose`, `PT30M` | [ControlTower](../workflows/controltower.md#configuration) |
+| `CONTROLTOWER_DEFAULT_WORKFLOW_ID`, `CONTROLTOWER_MAX_SPECS_PER_GENERATION` | `wf-spec-implement`, `6` | [ControlTower](../workflows/controltower.md#configuration) |
+| `CONTROLTOWER_RANKING_PROVIDER`, `CONTROLTOWER_RANKING_ENDPOINT`, `CONTROLTOWER_RANKING_API_KEY`, `CONTROLTOWER_RANKING_CONNECT_TIMEOUT`, `CONTROLTOWER_RANKING_READ_TIMEOUT` | `deterministic`, Laya `/v1/systemone`, empty, `PT5S`, `PT30S` | [ControlTower](../workflows/controltower.md#ranking) |
+
 ## Policy and tools
 
 | Variable | Default | Docs |

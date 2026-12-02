@@ -91,6 +91,14 @@ public class DefaultPolicyDecisionService implements PolicyDecisionService {
         return decide("workflow.step.continue", context);
     }
 
+    @Override
+    public PolicyDecision canPerformDiscoveryAction(String action, PolicyDecisionContext context) {
+        if (!DISCOVERY_ACTIONS.contains(action)) {
+            throw new IllegalArgumentException("Unknown discovery action: " + action);
+        }
+        return decide(action, context);
+    }
+
     private PolicyDecision decide(String action, PolicyDecisionContext rawContext) {
         PolicyDecisionContext context = normalize(rawContext, action);
 

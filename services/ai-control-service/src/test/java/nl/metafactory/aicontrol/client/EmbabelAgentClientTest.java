@@ -878,4 +878,20 @@ class EmbabelAgentClientTest {
 
         assertThat(client.listSkillSpecs()).isEmpty();
     }
+
+    @Test
+    void decideDiscoveryPolicyPostsTheRequestAndReadsTheDecision() throws Exception {
+        server.enqueue(new MockResponse()
+                .setBody("{\"allowed\":false,\"reason\":\"frozen\",\"policyUnavailable\":false}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+
+        var result = client.decideDiscoveryPolicy(new nl.metafactory.common.policy.DiscoveryDecisionRequest(
+                "discovery.queue.dispatch", "p-1", "Project", "wf-1", java.util.Map.of("specCount", 2)));
+
+        assertThat(result).isEqualTo(new nl.metafactory.common.policy.DiscoveryDecisionResult(false, "frozen", false));
+        var request = server.takeRequest();
+        assertThat(request.getMethod()).isEqualTo("POST");
+        assertThat(request.getPath()).isEqualTo("/api/policy-decisions/discovery");
+        assertThat(request.getBody().readUtf8()).contains("\"action\":\"discovery.queue.dispatch\"", "\"specCount\":2");
+    }
 }

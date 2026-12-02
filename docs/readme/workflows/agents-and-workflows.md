@@ -69,6 +69,11 @@ agents served through the LiteLLM A2A gateway:
 | Implement spec | `wf-spec-implement` | Solution Architect → Software Developer → QA Engineer | The architect designs the change, the developer proposes the code changes with tests, the QA engineer verifies them against the acceptance criteria. |
 | Realise spec (code) | `wf-spec-realise` | Business Analyst → Solution Architect → Software Developer → QA Engineer | Full delivery chain from requirements to verification, each agent building on the previous outputs. |
 
+The bundle also holds the group **Discovery (ControlTower)** with `wf-discovery-assess` (local agent
+`discovery-interviewer`) and `wf-discovery-decompose` (local agent `spec-decomposer`). `ai-control-service`
+starts them to assess interview answers and to split interviews into specs; their agents have no tools and
+return only JSON. See [ControlTower](controltower.md#the-assistant).
+
 What these workflows produce depends on how they are started:
 
 - **Started on a project with a repository** (the normal dashboard flow): the run works in its own
