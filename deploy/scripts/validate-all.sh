@@ -18,7 +18,9 @@ python3 deploy/scripts/render-prod-realm.py --check
 deploy/scripts/render-prometheusrule.sh --check
 
 step "Shellcheck"
-docker run --rm -v "$ROOT:/w:ro" -w /w koalaman/shellcheck:v0.10.0 -S warning deploy/scripts/*.sh deploy/compose/postgres/*.sh services/docker/*.sh
+docker run --rm -v "$ROOT:/w:ro" -w /w koalaman/shellcheck:v0.10.0 -S warning \
+  deploy/scripts/*.sh deploy/compose/postgres/*.sh scripts/upgrade-local-postgres-18-to-19.sh \
+  scripts/postgres-upgrade-drill.sh services/docker/*.sh
 
 step "Environment validation (template rejected, generated env accepted)"
 cp deploy/compose/.env.prod.example "$TMP/template.env"; chmod 600 "$TMP/template.env"
@@ -62,5 +64,8 @@ docker run --rm --entrypoint promtool -v "$ROOT/deploy/monitoring:/m:ro" \
 
 step "Backup / restore drill"
 deploy/scripts/backup-restore-drill.sh
+
+step "Local PostgreSQL 18 to 19 upgrade drill"
+bash scripts/postgres-upgrade-drill.sh
 
 echo; echo "validate-all: OK"

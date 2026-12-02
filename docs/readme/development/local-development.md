@@ -42,6 +42,76 @@ docker compose down               # remove containers; named volumes are kept
 docker compose down -v            # DESTRUCTIVE: also deletes every volume (fresh start next time)
 ```
 
+### Upgrade the local database from PostgreSQL 18 to 19
+
+The local Compose stack is pinned to PostgreSQL 19 and stores its data in the
+`openjcockpit-postgres19-data` named volume. PostgreSQL major versions cannot use each other's data
+directories. The upgrade script does not require the Compose stack to start: it locates the existing
+PostgreSQL container's data volume, stops the database and any running app services, and temporarily
+mounts that volume in a PostgreSQL 18 container to take the logical backup. PostgreSQL 18+ stores its
+cluster below `/var/lib/postgresql/<major>/docker`; the script selects the volume mounted at
+`/var/lib/postgresql` rather than a nested `/var/lib/postgresql/data` mount. It also checks for the
+PostgreSQL 18 `PG_VERSION` marker before starting the temporary server, so it will refuse to initialize
+an empty volume or migrate the wrong cluster. Run it from the repository root with Docker Desktop
+running:
+
+```bash
+bash scripts/upgrade-local-postgres-18-to-19.sh
+```
+
+The script asks for confirmation, writes a permission-restricted full-cluster SQL backup under
+`~/.openjcockpit/postgres-upgrades/`, restores into a fresh PostgreSQL 19 volume, and checks database
+owners, roles, table names and row counts before switching Compose to the new volume. The original
+PostgreSQL 18 volume is retained; the script never removes it or overwrites an existing target volume.
+The SQL backup contains local database data and role password hashes: keep it private and do not commit
+it. If an upgrade fails after creating the target volume, the original PostgreSQL 18 cluster remains
+available; the script refuses to reuse that partial target volume.
+If the application services were not running before the migration, start the full stack after it
+finishes with:
+
+```bash
+docker compose up -d
+```
+
+If Compose no longer has a PostgreSQL container to inspect, pass the existing Docker volume explicitly:
+
+```bash
+bash scripts/upgrade-local-postgres-18-to-19.sh --source-volume <existing-postgres-volume>
+```
+
+List candidate volumes with `docker volume ls`. To see all mounts for the Compose container, run:
+
+```bash
+docker inspect openjcockpit-postgres --format='{{range .Mounts}}{{println .Name "->" .Destination}}{{end}}'
+```
+
+For PostgreSQL 18+, use the volume mounted at `/var/lib/postgresql`. If `--source-volume` points at a
+nested `/var/lib/postgresql/data` mount, the script reports that it is using the parent data volume
+instead.
+
+The script prints the retained PostgreSQL 18 volume name and a rollback command. To return to that
+cluster, use that volume name in place of `<retained-volume>`:
+
+```bash
+export POSTGRES_IMAGE='postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71'
+export POSTGRES_DATA_VOLUME='<retained-volume>'
+export POSTGRES_DATA_VOLUME_EXTERNAL=true
+docker compose up -d --no-deps postgres
+docker compose up -d postgres-init
+docker compose up -d
+unset POSTGRES_IMAGE POSTGRES_DATA_VOLUME POSTGRES_DATA_VOLUME_EXTERNAL
+```
+
+Run the disposable cross-major migration check with:
+
+```bash
+bash scripts/postgres-upgrade-drill.sh
+```
+
+The drill creates a temporary Compose project with disposable PostgreSQL 18 and 19 volumes,
+checks restored databases and data, then removes only those temporary resources. It does not use or
+modify the normal local PostgreSQL volume, so it can be run while the development stack is stopped.
+
 Opt-in: `AGENTIC_CONTAINER_ENABLED=true docker compose --profile docker-jobs up -d` gives
 `ai-control-service` access to the host Docker daemon for job containers (root-equivalent; see
 [Security considerations](../governance/security-considerations.md)).
@@ -157,4 +227,3 @@ mvn -pl embabel-agent-runtime -am spring-boot:run
 ```
 
 and set `EMBABEL_AGENT_RUNTIME_BASE_URL=http://host.docker.internal:8082` for the agent service container.
-
