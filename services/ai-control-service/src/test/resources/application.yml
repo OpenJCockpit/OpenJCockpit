@@ -57,6 +57,9 @@ openjcockpit:
     max-connections-per-fetch: 25
     egress:
       allow-private-addresses: false
+  controltower:
+    assistant:
+      mode: demo
   spec-queue:
     runner:
       enabled: false

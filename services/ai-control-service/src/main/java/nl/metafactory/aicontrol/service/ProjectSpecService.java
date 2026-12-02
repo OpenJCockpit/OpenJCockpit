@@ -191,6 +191,115 @@ public class ProjectSpecService {
     // Guards against path traversal (e.g. "../../.env") from a client-supplied
     // file name: the resolved path must stay within the repo's specs folder and
     // must already exist (this endpoint only edits existing specs, it never creates one).
+    /** A new spec folder {@code specs/NNN-<slug>/}: its files are committed one by one, in this order. */
+    public record NewSpecFolder(String slug, String title, List<SpecFolderFile> files) {}
+
+    /** One file of a {@link NewSpecFolder}; {@code name} is a plain Markdown file name such as {@code spec.md}. */
+    public record SpecFolderFile(String name, String content, String commitMessage) {}
+
+    /** Where a new spec folder was pushed; {@code specFile} is relative to {@code specs/}, e.g. {@code 004-login/spec.md}. */
+    public record PublishedSpecFolder(String specFile, String branch, String baseBranch, String commitHash,
+                                      String pullRequestUrl) {}
+
+    static final String NEW_SPEC_BRANCH_PREFIX = "spec/";
+    private static final java.util.regex.Pattern SPEC_FOLDER_NUMBER = java.util.regex.Pattern.compile("^(\\d{3,})-");
+    private static final java.util.regex.Pattern FOLDER_SLUG = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,79}");
+    private static final java.util.regex.Pattern FOLDER_FILE = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9._-]{0,79}\\.md");
+
+    /**
+     * Publishes a new spec folder on its own branch {@code spec/NNN-<slug>}, cut from the base branch: NNN is the next
+     * number after every spec folder on the base branch and every {@code reservedSpecFiles} entry (folders already
+     * handed out, possibly not merged yet). Each file is its own commit, followed by a line in {@code specs/_index.md}.
+     * Nothing is force-pushed, and an existing branch is never reused.
+     */
+    public PublishedSpecFolder publishNewSpecFolder(UUID projectId, NewSpecFolder folder,
+                                                    java.util.Collection<String> reservedSpecFiles,
+                                                    String requestedBy) {
+        if (!FOLDER_SLUG.matcher(folder.slug()).matches() || folder.files().isEmpty()
+                || folder.files().stream().anyMatch(file -> !FOLDER_FILE.matcher(file.name()).matches())) {
+            throw new GitWorkspaceException(GitWorkspaceJobErrorCode.SPEC_FILE_INVALID,
+                    "Invalid spec folder: " + folder.slug());
+        }
+        Project project = projectGit.validateProject(projectId);
+        ProjectGitCredential credential = projectGit.loadCredential(projectId);
+        if (credential == null && project.getGitUrl().startsWith("http")) {
+            throw new GitWorkspaceException(GitWorkspaceJobErrorCode.GIT_AUTH_FAILED,
+                    "No active git credentials for project " + project.getName()
+                    + " — publishing a spec requires write access to the repository. "
+                    + "Configure credentials via Project management.");
+        }
+        String baseBranch = projectGit.resolveBaseBranch(project);
+        Path workDir = createWorkDir("spec-publish");
+        try {
+            Path repoDir = workDir.resolve("repo");
+            gitOps.cloneDefaultBranch(project.getGitUrl(), baseBranch, repoDir, credential);
+            Path specsDir = repoDir.resolve(SPECS_FOLDER);
+            int number = nextSpecNumber(specsDir, reservedSpecFiles);
+            String folderName = String.format("%03d-%s", number, folder.slug());
+            String branch = NEW_SPEC_BRANCH_PREFIX + folderName;
+            if (gitOps.listRemoteBranches(project.getGitUrl(), credential).contains(branch)) {
+                throw new GitWorkspaceException(GitWorkspaceJobErrorCode.BRANCH_CREATE_FAILED,
+                        "Branch " + branch + " already exists in the repository");
+            }
+            gitOps.checkoutNewBranch(repoDir, branch);
+            String specFile = folderName + "/" + SPEC_FILENAME;
+            for (SpecFolderFile file : folder.files()) {
+                writeFile(specsDir.resolve(folderName).resolve(file.name()), file.content(), false);
+                gitOps.stageAll(repoDir);
+                gitOps.commit(repoDir, file.commitMessage() + "\n\nRequested-by: " + requestedBy + "\n",
+                        "Agentic Workflow", "agentic@metafactory.nl");
+            }
+            writeFile(specsDir.resolve(INDEX_FILENAME), "- [" + folderName + "](" + specFile + ") — "
+                    + folder.title().replace('\n', ' ') + "\n", true);
+            gitOps.stageAll(repoDir);
+            String commitHash = gitOps.commit(repoDir, "Register " + folderName + " in the specification index\n\n"
+                    + "Requested-by: " + requestedBy + "\n", "Agentic Workflow", "agentic@metafactory.nl");
+            gitOps.pushBranch(repoDir, "origin", branch, credential);
+            log.info("Spec folder {} published for project {} on branch {}", folderName, project.getName(), branch);
+            return new PublishedSpecFolder(specFile, branch, baseBranch, commitHash,
+                    pullRequestUrl(project.getGitUrl(), baseBranch, branch));
+        } finally {
+            deleteRecursively(workDir);
+        }
+    }
+
+    static int nextSpecNumber(Path specsDir, java.util.Collection<String> reservedSpecFiles) {
+        List<String> names = new ArrayList<>(reservedSpecFiles);
+        if (Files.isDirectory(specsDir)) {
+            try (Stream<Path> entries = Files.list(specsDir)) {
+                entries.filter(Files::isDirectory).forEach(entry -> names.add(entry.getFileName().toString()));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        int highest = 0;
+        for (String name : names) {
+            var matcher = SPEC_FOLDER_NUMBER.matcher(name);
+            if (matcher.find()) {
+                highest = Math.max(highest, Integer.parseInt(matcher.group(1)));
+            }
+        }
+        return highest + 1;
+    }
+
+    private static void writeFile(Path file, String content, boolean appendToIndex) {
+        try {
+            Files.createDirectories(file.getParent());
+            if (!appendToIndex) {
+                Files.writeString(file, content, java.nio.file.StandardOpenOption.CREATE_NEW);
+            } else if (Files.exists(file)) {
+                String existing = Files.readString(file);
+                Files.writeString(file, (existing.isEmpty() || existing.endsWith("\n") ? existing : existing + "\n")
+                        + content);
+            } else {
+                Files.writeString(file, "# Specification index\n\n" + content);
+            }
+        } catch (IOException e) {
+            throw new GitWorkspaceException(GitWorkspaceJobErrorCode.SPEC_FILE_INVALID,
+                    "Failed to write " + file.getFileName(), e);
+        }
+    }
+
     private Path resolveSpecFilePath(Path repoDir, String fileName) {
         Path specsDir = repoDir.resolve(SPECS_FOLDER).normalize();
         if (fileName == null || fileName.isBlank()) {

@@ -694,4 +694,161 @@ class ProjectSpecServiceTest {
         assertThatThrownBy(() -> service.listSpecFiles(projectId))
                 .isInstanceOf(UncheckedIOException.class);
     }
+
+    // ── publishNewSpecFolder ─────────────────────────────────────────────────
+
+    private static ProjectSpecService.NewSpecFolder folder(String slug) {
+        return new ProjectSpecService.NewSpecFolder(slug, "Login\nflow", List.of(
+                new ProjectSpecService.SpecFolderFile("spec.md", "# Login", "Add spec"),
+                new ProjectSpecService.SpecFolderFile("plan.md", "# Plan", "Add plan")));
+    }
+
+    @Test
+    void publishNewSpecFolderCommitsEachFileAndTheIndexOnTheNextFreeNumber() {
+        ProjectGitCredential credential = givenActiveCredential();
+        java.util.List<String> written = new java.util.ArrayList<>();
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve("specs/002-existing"));
+            Files.writeString(repoDir.resolve("specs/_index.md"), "# Specification index\n\n- [002-existing]");
+        });
+        doAnswer(invocation -> {
+            Path repoDir = invocation.getArgument(0);
+            try (var files = Files.walk(repoDir.resolve("specs"))) {
+                files.filter(Files::isRegularFile).forEach(file -> written.add(repoDir.relativize(file).toString()));
+            }
+            return null;
+        }).when(gitOps).stageAll(any(Path.class));
+        when(gitOps.listRemoteBranches("https://github.com/org/repo.git", credential)).thenReturn(List.of("main"));
+        when(gitOps.commit(any(Path.class), anyString(), anyString(), anyString())).thenReturn("c1", "c2", "c3");
+
+        ProjectSpecService.PublishedSpecFolder published = service.publishNewSpecFolder(projectId, folder("login"),
+                List.of("004-reserved/spec.md", "not-numbered/spec.md"), "alice");
+
+        assertThat(published.specFile()).isEqualTo("005-login/spec.md");
+        assertThat(published.branch()).isEqualTo("spec/005-login");
+        assertThat(published.baseBranch()).isEqualTo("main");
+        assertThat(published.commitHash()).isEqualTo("c3");
+        assertThat(published.pullRequestUrl())
+                .isEqualTo("https://github.com/org/repo/compare/main...spec/005-login?expand=1");
+        verify(gitOps).checkoutNewBranch(any(Path.class), eq("spec/005-login"));
+        verify(gitOps).commit(any(Path.class), eq("Add spec\n\nRequested-by: alice\n"), anyString(), anyString());
+        verify(gitOps).commit(any(Path.class), eq("Register 005-login in the specification index\n\n"
+                + "Requested-by: alice\n"), anyString(), anyString());
+        verify(gitOps).pushBranch(any(Path.class), eq("origin"), eq("spec/005-login"), same(credential));
+        assertThat(written).contains("specs/005-login/spec.md", "specs/005-login/plan.md");
+        assertThat(workspaceBase.toFile().list()).isEmpty();
+    }
+
+    @Test
+    void publishNewSpecFolderCreatesTheIndexWhenTheRepositoryHasNoSpecs() {
+        givenActiveCredential();
+        java.util.concurrent.atomic.AtomicReference<String> index = new java.util.concurrent.atomic.AtomicReference<>();
+        cloneCreates(repoDir -> { });
+        doAnswer(invocation -> {
+            Path file = ((Path) invocation.getArgument(0)).resolve("specs/_index.md");
+            if (Files.exists(file)) {
+                index.set(Files.readString(file));
+            }
+            return null;
+        }).when(gitOps).stageAll(any(Path.class));
+
+        ProjectSpecService.PublishedSpecFolder published =
+                service.publishNewSpecFolder(projectId, folder("login"), List.of(), "alice");
+
+        assertThat(published.specFile()).isEqualTo("001-login/spec.md");
+        assertThat(index.get()).isEqualTo("# Specification index\n\n- [001-login](001-login/spec.md) — Login flow\n");
+    }
+
+    @Test
+    void publishNewSpecFolderAppendsToAnIndexWithATrailingNewlineOrNone() throws IOException {
+        givenActiveCredential();
+        java.util.concurrent.atomic.AtomicReference<String> index = new java.util.concurrent.atomic.AtomicReference<>();
+        doAnswer(invocation -> {
+            Path file = ((Path) invocation.getArgument(0)).resolve("specs/_index.md");
+            index.set(Files.readString(file));
+            return null;
+        }).when(gitOps).stageAll(any(Path.class));
+
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve("specs"));
+            Files.writeString(repoDir.resolve("specs/_index.md"), "# Index\n");
+        });
+        service.publishNewSpecFolder(projectId, folder("a"), List.of(), "alice");
+        assertThat(index.get()).isEqualTo("# Index\n- [001-a](001-a/spec.md) — Login flow\n");
+
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve("specs"));
+            Files.writeString(repoDir.resolve("specs/_index.md"), "");
+        });
+        service.publishNewSpecFolder(projectId, folder("b"), List.of(), "alice");
+        assertThat(index.get()).isEqualTo("- [001-b](001-b/spec.md) — Login flow\n");
+    }
+
+    @Test
+    void publishNewSpecFolderRefusesAnExistingBranch() {
+        ProjectGitCredential credential = givenActiveCredential();
+        cloneCreates(repoDir -> { });
+        when(gitOps.listRemoteBranches(anyString(), same(credential))).thenReturn(List.of("spec/001-login"));
+
+        assertThatThrownBy(() -> service.publishNewSpecFolder(projectId, folder("login"), List.of(), "alice"))
+                .isInstanceOfSatisfying(GitWorkspaceException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(GitWorkspaceJobErrorCode.BRANCH_CREATE_FAILED);
+                    assertThat(e.getMessage()).contains("spec/001-login");
+                });
+        verify(gitOps, never()).pushBranch(any(), any(), any(), any());
+        assertThat(workspaceBase.toFile().list()).isEmpty();
+    }
+
+    @Test
+    void publishNewSpecFolderNeedsCredentialsForAnHttpsRepository() {
+        assertThatThrownBy(() -> service.publishNewSpecFolder(projectId, folder("login"), List.of(), "alice"))
+                .isInstanceOfSatisfying(GitWorkspaceException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(GitWorkspaceJobErrorCode.GIT_AUTH_FAILED));
+        verify(gitOps, never()).cloneDefaultBranch(anyString(), anyString(), any(Path.class), any());
+    }
+
+    @Test
+    void publishNewSpecFolderRefusesUnsafeSlugsAndFileNames() {
+        for (ProjectSpecService.NewSpecFolder invalid : List.of(
+                folder("../escape"),
+                new ProjectSpecService.NewSpecFolder("ok", "t", List.of()),
+                new ProjectSpecService.NewSpecFolder("ok", "t",
+                        List.of(new ProjectSpecService.SpecFolderFile("../spec.md", "x", "m"))))) {
+            assertThatThrownBy(() -> service.publishNewSpecFolder(projectId, invalid, List.of(), "alice"))
+                    .isInstanceOfSatisfying(GitWorkspaceException.class,
+                            e -> assertThat(e.getErrorCode()).isEqualTo(GitWorkspaceJobErrorCode.SPEC_FILE_INVALID));
+        }
+    }
+
+    @Test
+    void publishNewSpecFolderReportsAFileThatCannotBeWritten() {
+        givenActiveCredential();
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve("specs"));
+            Files.writeString(repoDir.resolve("specs/001-taken"), "a file where the folder would go");
+        });
+
+        assertThatThrownBy(() -> service.publishNewSpecFolder(projectId, folder("taken"),
+                List.of(), "alice"))
+                .isInstanceOfSatisfying(GitWorkspaceException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(GitWorkspaceJobErrorCode.SPEC_FILE_INVALID));
+    }
+
+    @Test
+    void nextSpecNumberIgnoresUnnumberedFoldersAndReportsAnUnreadableFolder(@TempDir Path specs) throws IOException {
+        Files.createDirectories(specs.resolve("007-x"));
+        Files.createDirectories(specs.resolve("notes"));
+        Files.writeString(specs.resolve("010-file.md"), "not a folder");
+        assertThat(ProjectSpecService.nextSpecNumber(specs, List.of("003-y/spec.md"))).isEqualTo(8);
+        assertThat(ProjectSpecService.nextSpecNumber(specs.resolve("missing"), List.of())).isEqualTo(1);
+
+        Path unreadable = Files.createDirectories(specs.resolve("locked"));
+        assertThat(unreadable.toFile().setReadable(false)).isTrue();
+        try {
+            assertThatThrownBy(() -> ProjectSpecService.nextSpecNumber(unreadable, List.of()))
+                    .isInstanceOf(UncheckedIOException.class);
+        } finally {
+            unreadable.toFile().setReadable(true);
+        }
+    }
 }

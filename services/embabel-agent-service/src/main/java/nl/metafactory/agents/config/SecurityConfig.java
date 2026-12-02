@@ -101,6 +101,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, suffixed("/generate-from-prompt")).hasRole(OPERATOR)
                 .requestMatchers(HttpMethod.PUT, suffixed("/*")).hasRole(OPERATOR)
                 .requestMatchers(HttpMethod.DELETE, suffixed("/*")).hasRole(OPERATOR)
+                // ControlTower (discovery) decisions asked by ai-control-service on behalf of an operator.
+                .requestMatchers(HttpMethod.POST, "/api/policy-decisions/discovery").hasRole(OPERATOR)
                 // Platform configuration: admin.
                 .requestMatchers(HttpMethod.PUT, "/api/opa-config").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.POST, "/api/a2a-services").hasRole(ADMIN)

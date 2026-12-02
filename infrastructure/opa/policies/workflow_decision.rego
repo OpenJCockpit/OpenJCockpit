@@ -8,7 +8,27 @@
 package openjcockpit.workflow
 
 # Rules are evaluated top to bottom; the first matching branch wins.
+# ControlTower (discovery) steps carry no workflow run; their rules live in discovery_decision.rego.
 decision := result if {
+	discovery_action
+	count(discovery_deny) > 0
+	result := {
+		"allowed": false,
+		"reason": concat("; ", sort([reason | some reason in discovery_deny])),
+		"requiredApproval": false,
+		"riskLevel": "medium",
+		"auditTags": ["controltower", "discovery-denied"],
+	}
+} else := result if {
+	discovery_action
+	result := {
+		"allowed": true,
+		"reason": "Discovery step allowed by policy.",
+		"requiredApproval": false,
+		"riskLevel": "low",
+		"auditTags": ["controltower"],
+	}
+} else := result if {
 	missing_identifier
 	result := {
 		"allowed": false,

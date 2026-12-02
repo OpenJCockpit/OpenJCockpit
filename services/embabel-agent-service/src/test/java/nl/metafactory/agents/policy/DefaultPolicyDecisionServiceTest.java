@@ -240,4 +240,29 @@ class DefaultPolicyDecisionServiceTest {
             java.util.function.Predicate<nl.metafactory.common.policy.PolicyDecisionAuditEntry> predicate) {
         return org.mockito.ArgumentMatchers.argThat(predicate::test);
     }
+
+    @Test
+    void discoveryActionIsDecidedAndAuditedUnderItsOwnAction() {
+        properties.setEnabled(true);
+        when(client.isReachable()).thenReturn(true);
+        when(client.evaluate(any())).thenReturn(new OpaDecisionResponse(
+                new OpaDecisionResponse.OpaResult(false, "too few criteria", false, "medium", List.of()), "d-2"));
+
+        var decision = service.canPerformDiscoveryAction("discovery.spec.approve", context(null));
+
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.reason()).isEqualTo("too few criteria");
+        verify(client).evaluate(org.mockito.ArgumentMatchers.<nl.metafactory.agents.policy.model.OpaDecisionRequest>argThat(
+                request -> "discovery.spec.approve".equals(request.input().action())));
+        verify(auditRepository).save(argThat(e -> "discovery.spec.approve".equals(e.requestedAction())));
+    }
+
+    @Test
+    void unknownDiscoveryActionIsRejected() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.canPerformDiscoveryAction("workflow.start", context(null)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("workflow.start");
+        verify(client, never()).evaluate(any());
+    }
 }

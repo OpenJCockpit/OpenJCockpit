@@ -1,0 +1,352 @@
+# ControlTower: interview-first discovery that turns a project or feature interview into small,
+# dependency-aware specs, publishes approved specs to a spec branch and dispatches ready specs to the
+# project's spec queue.
+
+InterviewKind:
+  type: string
+  description: PROJECT for the initial project discovery, FEATURE for a feature request on top of it.
+  enum:
+    - PROJECT
+    - FEATURE
+
+InterviewStatus:
+  type: string
+  description: >
+    ACTIVE awaits an answer; ASSESSING and GENERATING wait for an assistant run (read the interview again to
+    pick up its result); COMPLETE is ready for spec generation; GENERATED produced its specs.
+  enum:
+    - ACTIVE
+    - ASSESSING
+    - COMPLETE
+    - GENERATING
+    - GENERATED
+
+DiscoverySpecStatus:
+  type: string
+  description: DRAFT until approved; APPROVED is pushed to its spec branch; DISPATCHED is in the spec queue; DONE landed.
+  enum:
+    - DRAFT
+    - APPROVED
+    - DISPATCHED
+    - DONE
+
+DispatchResult:
+  type: string
+  description: >
+    QUEUED: added to the spec queue. NOT_ON_BASE_BRANCH: the spec branch is not merged yet. REJECTED: the spec
+    queue refused the item (see message). Dispatch stops at the first spec that is not QUEUED.
+  enum:
+    - QUEUED
+    - NOT_ON_BASE_BRANCH
+    - REJECTED
+
+InterviewQuestionDto:
+  type: object
+  required: [id, text, required, maxFollowUps]
+  properties:
+    id:
+      type: string
+      minLength: 1
+      maxLength: 80
+    text:
+      type: string
+      minLength: 1
+      maxLength: 1000
+    required:
+      type: boolean
+    maxFollowUps:
+      type: integer
+      minimum: 0
+      maximum: 5
+    completionCriteria:
+      type: string
+      maxLength: 1000
+
+InterviewTemplateDto:
+  type: object
+  required: [id, name, kind, questions, builtIn]
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+    kind:
+      $ref: '#/InterviewKind'
+    questions:
+      type: array
+      items:
+        $ref: '#/InterviewQuestionDto'
+    builtIn:
+      type: boolean
+      description: Seeded templates cannot be edited or deleted.
+
+InterviewTemplateRequest:
+  type: object
+  required: [name, kind, questions]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 160
+    kind:
+      $ref: '#/InterviewKind'
+    questions:
+      type: array
+      minItems: 1
+      maxItems: 30
+      items:
+        $ref: '#/InterviewQuestionDto'
+
+DiscoverySpecTemplateDto:
+  type: object
+  required: [id, name, content, defaultTemplate, builtIn]
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+    content:
+      type: string
+      description: >
+        Markdown with the placeholders {{SPEC_ID}}, {{WORKFLOW_ID}}, {{TITLE}}, {{SUMMARY}}, {{DEPENDENCIES}}
+        and {{ACCEPTANCE_CRITERIA}}.
+    defaultTemplate:
+      type: boolean
+    builtIn:
+      type: boolean
+
+DiscoverySpecTemplateRequest:
+  type: object
+  required: [name, content]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 160
+    content:
+      type: string
+      minLength: 1
+      maxLength: 20000
+      description: Must contain {{SPEC_ID}} and {{ACCEPTANCE_CRITERIA}}.
+
+InterviewAnswerDto:
+  type: object
+  required: [questionId, question, answer]
+  properties:
+    questionId:
+      type: string
+    question:
+      type: string
+    answer:
+      type: string
+
+InterviewDto:
+  type: object
+  required: [id, projectId, templateId, kind, title, status, answers, questionIndex, followUps]
+  properties:
+    id:
+      type: string
+      format: uuid
+    projectId:
+      type: string
+      format: uuid
+    templateId:
+      type: string
+      format: uuid
+    kind:
+      $ref: '#/InterviewKind'
+    title:
+      type: string
+    status:
+      $ref: '#/InterviewStatus'
+    answers:
+      type: array
+      items:
+        $ref: '#/InterviewAnswerDto'
+    questionIndex:
+      type: integer
+    followUps:
+      type: integer
+      description: Follow-up questions asked so far for the current question.
+    currentQuestion:
+      type: string
+      description: The question to answer next; empty once the interview is complete.
+    assistantMessage:
+      type: string
+      description: Why the last assistant run did not succeed, if it did not.
+    createdBy:
+      type: string
+    createdAt:
+      type: string
+      format: date-time
+    updatedAt:
+      type: string
+      format: date-time
+
+InterviewStartRequest:
+  type: object
+  required: [templateId]
+  properties:
+    templateId:
+      type: string
+      format: uuid
+    featureRequest:
+      type: string
+      maxLength: 4000
+      description: Present for a FEATURE interview; requires a completed PROJECT interview first.
+
+InterviewAnswerRequest:
+  type: object
+  required: [answer]
+  properties:
+    answer:
+      type: string
+      minLength: 1
+      maxLength: 8000
+
+DiscoverySpecGenerationRequest:
+  type: object
+  properties:
+    specTemplateId:
+      type: string
+      format: uuid
+      description: Defaults to the default spec template.
+    workflowId:
+      type: string
+      maxLength: 200
+      description: Workflow written into the specs ({{WORKFLOW_ID}}); defaults to the configured implementation workflow.
+
+DiscoverySpecDto:
+  type: object
+  required: [id, projectId, ordinal, title, slug, status, body, dependsOn]
+  properties:
+    id:
+      type: string
+      format: uuid
+    ordinal:
+      type: integer
+      description: 1, 2, 3, ... per project in creation order; lists and the dependency graph keep this order.
+    projectId:
+      type: string
+      format: uuid
+    interviewId:
+      type: string
+      format: uuid
+    title:
+      type: string
+    slug:
+      type: string
+    status:
+      $ref: '#/DiscoverySpecStatus'
+    body:
+      type: string
+    dependsOn:
+      type: array
+      items:
+        type: string
+        format: uuid
+    specFile:
+      type: string
+      description: Path relative to specs/ (NNN-slug/spec.md), assigned on approval.
+    branch:
+      type: string
+    commitHash:
+      type: string
+    pullRequestUrl:
+      type: string
+    queueItemId:
+      type: string
+      format: uuid
+    createdBy:
+      type: string
+    approvedBy:
+      type: string
+    approvedAt:
+      type: string
+      format: date-time
+    dispatchedBy:
+      type: string
+    dispatchedAt:
+      type: string
+      format: date-time
+    createdAt:
+      type: string
+      format: date-time
+
+DiscoveryGraphNodeDto:
+  type: object
+  required: [id, title, status, dependsOn, ready]
+  properties:
+    id:
+      type: string
+      format: uuid
+    title:
+      type: string
+    status:
+      $ref: '#/DiscoverySpecStatus'
+    dependsOn:
+      type: array
+      items:
+        type: string
+        format: uuid
+    ready:
+      type: boolean
+      description: APPROVED and every dependency is DONE.
+
+DiscoveryGraphDto:
+  type: object
+  required: [nodes, topologicalOrder]
+  properties:
+    nodes:
+      type: array
+      items:
+        $ref: '#/DiscoveryGraphNodeDto'
+    topologicalOrder:
+      type: array
+      items:
+        type: string
+        format: uuid
+
+DispatchProposalItemDto:
+  type: object
+  required: [specId, title, specFile, priority, reason]
+  properties:
+    specId:
+      type: string
+      format: uuid
+    title:
+      type: string
+    specFile:
+      type: string
+    priority:
+      type: integer
+      description: Higher first; ties keep the dependency order.
+    reason:
+      type: string
+
+DiscoveryDispatchRequest:
+  type: object
+  required: [workflowId]
+  properties:
+    workflowId:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: The workflow the spec queue runs for each spec.
+
+DispatchOutcomeDto:
+  type: object
+  required: [specId, result]
+  properties:
+    specId:
+      type: string
+      format: uuid
+    result:
+      $ref: '#/DispatchResult'
+    queueItemId:
+      type: string
+      format: uuid
+    message:
+      type: string

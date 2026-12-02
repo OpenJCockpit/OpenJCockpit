@@ -31,14 +31,24 @@ class DefaultWorkflowsSeedBundleTest {
         }
     }
 
+    /** A2A references resolve to an agent registered in LiteLLM, local ones to a valid agent in /agents. */
     @Test
-    void everySeededAgentIdIsACatalogAgentRegisteredInLiteLlm() throws Exception {
+    void everySeededAgentIdIsACatalogAgentRegisteredInLiteLlmOrTheAgentsFolder() throws Exception {
         var bundle = reader.readBundle();
         var registered = new java.util.HashSet<String>();
         for (var agent : tools.jackson.dataformat.yaml.YAMLMapper.builder().build()
                 .readTree(java.nio.file.Path.of("../../infrastructure/litellm/config.yaml").toFile()).path("agents")) {
             registered.add("a2a:litellm:" + agent.path("agent_name").asString());
         }
+        var catalogProperties = new nl.metafactory.agents.catalog.AgentCatalogProperties();
+        catalogProperties.setLocalPath("../../agents");
+        for (var agent : new nl.metafactory.agents.catalog.LocalAgentCatalog(catalogProperties,
+                new nl.metafactory.common.agentdefinition.AgentMarkdownParser()).list().agents()) {
+            if (agent.valid()) {
+                registered.add("local:" + agent.id());
+            }
+        }
+        assertThat(registered).contains("local:discovery-interviewer", "local:spec-decomposer");
 
         for (WorkflowDefinition workflow : bundle.workflows()) {
             assertThat(workflow.agentIds()).as("agent references of workflow %s", workflow.id())

@@ -137,6 +137,8 @@ class AuthorizationMatrixTest {
             e(PUT, "/api/subagent-definitions/s", OPERATORS),
             e(DELETE, "/api/subagent-definitions/s", OPERATORS),
             e(POST, "/api/subagent-definitions/generate-from-prompt", OPERATORS),
+            // ControlTower (discovery) policy decisions
+            e(POST, "/api/policy-decisions/discovery", OPERATORS),
             // platform configuration
             e(PUT, "/api/opa-config", ADMINS),
             e(POST, "/api/a2a-services", ADMINS),

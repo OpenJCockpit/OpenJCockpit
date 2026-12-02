@@ -1,0 +1,495 @@
+# ControlTower (discovery) endpoints; see schemas/controltower.yaml.
+discoveryTemplates:
+  get:
+    tags:
+      - ControlTower
+    operationId: listInterviewTemplates
+    summary: List the interview templates
+    responses:
+      '200':
+        description: Interview templates by name
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/InterviewTemplateDto'
+  post:
+    tags:
+      - ControlTower
+    operationId: createInterviewTemplate
+    summary: Create an interview template
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/InterviewTemplateRequest'
+    responses:
+      '201':
+        description: Created
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewTemplateDto'
+      '400':
+        description: VALIDATION_ERROR
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryTemplate:
+  parameters:
+    - name: templateId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    tags:
+      - ControlTower
+    operationId: updateInterviewTemplate
+    summary: Replace an interview template's name, kind and questions
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/InterviewTemplateRequest'
+    responses:
+      '200':
+        description: Updated
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewTemplateDto'
+      '400':
+        description: VALIDATION_ERROR
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: TEMPLATE_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: TEMPLATE_BUILT_IN or TEMPLATE_IN_USE (an active interview uses it)
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+  delete:
+    tags:
+      - ControlTower
+    operationId: deleteInterviewTemplate
+    summary: Delete an interview template
+    responses:
+      '204':
+        description: Deleted
+      '404':
+        description: TEMPLATE_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: TEMPLATE_BUILT_IN or TEMPLATE_IN_USE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoverySpecTemplates:
+  get:
+    tags:
+      - ControlTower
+    operationId: listDiscoverySpecTemplates
+    summary: List the spec templates
+    responses:
+      '200':
+        description: Spec templates by name
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/DiscoverySpecTemplateDto'
+  post:
+    tags:
+      - ControlTower
+    operationId: createDiscoverySpecTemplate
+    summary: Create a spec template
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/DiscoverySpecTemplateRequest'
+    responses:
+      '201':
+        description: Created
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/DiscoverySpecTemplateDto'
+      '400':
+        description: VALIDATION_ERROR
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryInterviews:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+  get:
+    tags:
+      - ControlTower
+    operationId: listInterviews
+    summary: List the project's interviews, oldest first
+    responses:
+      '200':
+        description: Interviews
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/InterviewDto'
+      '404':
+        description: PROJECT_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+  post:
+    tags:
+      - ControlTower
+    operationId: startInterview
+    summary: Start a project or feature interview
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/InterviewStartRequest'
+    responses:
+      '201':
+        description: Started
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewDto'
+      '400':
+        description: VALIDATION_ERROR, TEMPLATE_KIND_MISMATCH or PROJECT_INTERVIEW_REQUIRED
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: PROJECT_NOT_FOUND or TEMPLATE_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryInterview:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+    - name: interviewId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    tags:
+      - ControlTower
+    operationId: getInterview
+    summary: Get an interview, picking up the result of a finished assistant run
+    responses:
+      '200':
+        description: The interview
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewDto'
+      '404':
+        description: PROJECT_NOT_FOUND or INTERVIEW_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: EMBABEL_UNAVAILABLE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryInterviewAnswers:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+    - name: interviewId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    tags:
+      - ControlTower
+    operationId: answerInterview
+    summary: Answer the current question
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/InterviewAnswerRequest'
+    responses:
+      '200':
+        description: "The interview: ACTIVE with the next (follow-up) question, COMPLETE, or ASSESSING while an assistant run assesses the answer"
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewDto'
+      '400':
+        description: VALIDATION_ERROR
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: PROJECT_NOT_FOUND or INTERVIEW_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: INTERVIEW_NOT_ACTIVE or INTERVIEW_BUSY
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: EMBABEL_UNAVAILABLE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryInterviewGenerate:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+    - name: interviewId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    tags:
+      - ControlTower
+    operationId: generateDiscoverySpecs
+    summary: Decompose a completed interview into 1-6 small draft specs
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/DiscoverySpecGenerationRequest'
+    responses:
+      '200':
+        description: "The interview: GENERATED (specs created) or GENERATING while an assistant run decomposes it"
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/InterviewDto'
+      '404':
+        description: PROJECT_NOT_FOUND, INTERVIEW_NOT_FOUND or SPEC_TEMPLATE_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: INTERVIEW_NOT_COMPLETE or INTERVIEW_BUSY
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: EMBABEL_UNAVAILABLE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoverySpecs:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+  get:
+    tags:
+      - ControlTower
+    operationId: listDiscoverySpecs
+    summary: List the project's discovery specs
+    responses:
+      '200':
+        description: Specs
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/DiscoverySpecDto'
+      '404':
+        description: PROJECT_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoverySpecApprove:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+    - name: specId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    tags:
+      - ControlTower
+    operationId: approveDiscoverySpec
+    summary: Approve a draft spec and push it to its own spec branch
+    responses:
+      '200':
+        description: APPROVED, with its spec file, branch and pull-request URL
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/DiscoverySpecDto'
+      '403':
+        description: POLICY_DENIED
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: PROJECT_NOT_FOUND or SPEC_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: SPEC_NOT_DRAFT, INVALID_DEPENDENCIES, PROJECT_INACTIVE, GIT_URL_MISSING, GIT_AUTH_FAILED or BRANCH_EXISTS
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: GIT_PUBLICATION_FAILED or EMBABEL_UNAVAILABLE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryGraph:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+  get:
+    tags:
+      - ControlTower
+    operationId: getDiscoveryGraph
+    summary: The dependency graph of the project's specs
+    responses:
+      '200':
+        description: Nodes and a topological order
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/controltower.yaml#/DiscoveryGraphDto'
+      '404':
+        description: PROJECT_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryDispatchProposal:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+  get:
+    tags:
+      - ControlTower
+    operationId: getDispatchProposal
+    summary: Ready specs that are not yet dispatched, highest priority first
+    responses:
+      '200':
+        description: Ready specs
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/DispatchProposalItemDto'
+      '404':
+        description: PROJECT_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+discoveryDispatch:
+  parameters:
+    - $ref: '../schemas/common.yaml#/parameters/ProjectSpecIdPathParam'
+  post:
+    tags:
+      - ControlTower
+    operationId: dispatchDiscoverySpecs
+    summary: Add the proposed specs to the project's spec queue
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/controltower.yaml#/DiscoveryDispatchRequest'
+    responses:
+      '200':
+        description: One outcome per spec tried
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/controltower.yaml#/DispatchOutcomeDto'
+      '400':
+        description: VALIDATION_ERROR
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '403':
+        description: POLICY_DENIED
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: PROJECT_NOT_FOUND
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: EMBABEL_UNAVAILABLE
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'

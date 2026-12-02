@@ -5,6 +5,12 @@
       "name": "Spec-driven development",
       "description": "Default workflows for the spec-driven development cycle: spec folder initialization, spec creation from a prompt and spec implementation.",
       "projectName": ""
+    },
+    {
+      "id": "wg-discovery",
+      "name": "Discovery (ControlTower)",
+      "description": "Assistant workflows of ControlTower's discovery interviews: answer assessment and spec decomposition. Started by ai-control-service; their agents have no tools and only return JSON.",
+      "projectName": ""
     }
   ],
   "workflows": [
@@ -169,6 +175,48 @@
         "fileDeliveryEnabled": false
       },
       "promptRequired": false,
+      "status": "ACTIVE",
+      "promptInstructions": null
+    },
+    {
+      "id": "wf-discovery-assess",
+      "name": "Discovery: assess interview answer",
+      "projectName": "",
+      "groupId": "wg-discovery",
+      "description": "Decides whether a ControlTower interview answer meets its completion criterion and, if not, proposes one follow-up question. Started by ai-control-service for every answer.",
+      "agentIds": [
+        "local:discovery-interviewer"
+      ],
+      "subagentNames": [],
+      "skillNames": [],
+      "mcpTools": [],
+      "trigger": {
+        "dashboardButtonEnabled": false,
+        "hermesSignalEnabled": false,
+        "fileDeliveryEnabled": false
+      },
+      "promptRequired": true,
+      "status": "ACTIVE",
+      "promptInstructions": null
+    },
+    {
+      "id": "wf-discovery-decompose",
+      "name": "Discovery: decompose into specs",
+      "projectName": "",
+      "groupId": "wg-discovery",
+      "description": "Decomposes a completed ControlTower interview into 1-6 small, independently testable specs with their dependencies. Started by ai-control-service; the specs are validated there and reviewed by a human before anything is pushed.",
+      "agentIds": [
+        "local:spec-decomposer"
+      ],
+      "subagentNames": [],
+      "skillNames": [],
+      "mcpTools": [],
+      "trigger": {
+        "dashboardButtonEnabled": false,
+        "hermesSignalEnabled": false,
+        "fileDeliveryEnabled": false
+      },
+      "promptRequired": true,
       "status": "ACTIVE",
       "promptInstructions": null
     }
