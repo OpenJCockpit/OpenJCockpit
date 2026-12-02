@@ -8,6 +8,7 @@ import nl.metafactory.aicontrol.model.GitWorkspaceJobStatus;
 import nl.metafactory.aicontrol.model.PreflightError;
 import nl.metafactory.aicontrol.model.StartWorkflowRequest;
 import nl.metafactory.aicontrol.model.WorkflowPreflightResult;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
 import nl.metafactory.aicontrol.service.GitWorkspaceJobService;
 import nl.metafactory.aicontrol.service.WorkflowPreflightService;
 import nl.metafactory.aicontrol.specqueue.app.SpecQueueActiveItemGuard;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -27,6 +29,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
@@ -64,6 +67,9 @@ class AgenticWorkflowControllerTest {
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
+    @MockitoBean
+    private ProjectAccessPolicy accessPolicy;
+
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
@@ -89,6 +95,19 @@ class AgenticWorkflowControllerTest {
                 .andExpect(jsonPath("$.jobId").value(jobId.toString()));
 
         verify(jobService).createJob(projectId, "spec-001", "wf-1", "alice");
+    }
+
+    @Test
+    void startAndPreflightAreDeniedForAProjectTheCallerIsNotLinkedTo() {
+        UUID projectId = UUID.randomUUID();
+        org.mockito.Mockito.doThrow(new AccessDeniedException("No access")).when(accessPolicy).requireAccess(projectId);
+        var controller = new AgenticWorkflowController(jobService, preflightService, workflowCheck, activeItemGuard,
+                accessPolicy);
+
+        assertThatThrownBy(() -> controller.startWorkflow(new StartWorkflowRequest("spec-001", projectId, null, "wf-1")))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> controller.checkPreflight(projectId)).isInstanceOf(AccessDeniedException.class);
+        org.mockito.Mockito.verifyNoInteractions(jobService, preflightService, activeItemGuard);
     }
 
     @Test
@@ -122,7 +141,7 @@ class AgenticWorkflowControllerTest {
                 .thenReturn(jobDto(jobId, projectId));
 
         var req = new StartWorkflowRequest("spec-001", projectId, null, "wf-1");
-        new AgenticWorkflowController(directJobService, directPreflightService, org.mockito.Mockito.mock(nl.metafactory.aicontrol.service.JobWorkflowCheck.class), activeItemGuard).startWorkflow(req);
+        new AgenticWorkflowController(directJobService, directPreflightService, org.mockito.Mockito.mock(nl.metafactory.aicontrol.service.JobWorkflowCheck.class), activeItemGuard, accessPolicy).startWorkflow(req);
 
         verify(directJobService).createJob(projectId, "spec-001", "wf-1", "unknown");
     }

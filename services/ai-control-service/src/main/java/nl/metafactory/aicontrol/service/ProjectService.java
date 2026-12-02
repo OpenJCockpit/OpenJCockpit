@@ -4,6 +4,7 @@ import nl.metafactory.aicontrol.model.GitStatus;
 import nl.metafactory.aicontrol.model.Project;
 import nl.metafactory.aicontrol.model.ProjectDto;
 import nl.metafactory.aicontrol.model.ProjectRequest;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessScope;
 import nl.metafactory.aicontrol.repository.ProjectGitCredentialRepository;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
 import org.springframework.http.HttpStatus;
@@ -28,15 +29,17 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectDto> listActive() {
+    public List<ProjectDto> listActive(ProjectAccessScope scope) {
         return repository.findAllByActiveOrderByNameAsc((short) 1).stream()
+                .filter(project -> scope.includes(project.getId()))
                 .map(this::toDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public List<ProjectDto> listAll() {
+    public List<ProjectDto> listAll(ProjectAccessScope scope) {
         return repository.findAllByOrderByNameAsc().stream()
+                .filter(project -> scope.includes(project.getId()))
                 .map(this::toDto)
                 .toList();
     }

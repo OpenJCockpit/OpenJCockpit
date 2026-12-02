@@ -1,5 +1,7 @@
 package nl.metafactory.aicontrol.config;
 
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
+import nl.metafactory.aicontrol.projectaccess.web.ProjectAccessFilter;
 import nl.metafactory.common.security.KeycloakRealmRoleConverter;
 import nl.metafactory.common.security.ResourceServerSecurityConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -12,6 +14,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import static nl.metafactory.common.security.OpenJCockpitRoles.ADMIN;
@@ -28,7 +31,9 @@ import static org.springframework.http.HttpMethod.PUT;
  * Role-based, deny-by-default authorisation of the dashboard API. Every route is mapped explicitly to
  * the least role that may call it ({@code OpenJCockpitRoles}; the role hierarchy makes admin imply
  * every role and operator/approver imply viewer). Anything not mapped, including a newly added endpoint,
- * is denied until it is added here. See docs/readme/governance/authorization-model.md. Active unless
+ * is denied until it is added here. On top of the role, {@link ProjectAccessFilter} limits every
+ * {@code /api/projects/{projectId}/**} route to administrators and the accounts linked to that project.
+ * See docs/readme/governance/authorization-model.md. Active unless
  * {@code ENABLE_KEYCLOAK=false} ({@link KeycloakDisabledSecurityConfig}).
  */
 @Configuration
@@ -64,15 +69,18 @@ public class SecurityConfig {
             "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services"};
 
     private final CorsConfigurationSource corsConfigurationSource;
+    private final ProjectAccessPolicy projectAccessPolicy;
 
-    public SecurityConfig(CorsConfigurationSource corsConfigurationSource) {
+    public SecurityConfig(CorsConfigurationSource corsConfigurationSource, ProjectAccessPolicy projectAccessPolicy) {
         this.corsConfigurationSource = corsConfigurationSource;
+        this.projectAccessPolicy = projectAccessPolicy;
     }
 
     @Bean
     @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource));
+        http.addFilterAfter(new ProjectAccessFilter(projectAccessPolicy), AuthorizationFilter.class);
         return ResourceServerSecurityConfig.buildApiChain(http, new KeycloakRealmRoleConverter(),
                 SecurityConfig::authorizationRules);
     }
@@ -85,6 +93,9 @@ public class SecurityConfig {
         // ── admin: platform and project administration ──────────────────────────────
         auth.requestMatchers("/actuator/**").hasRole(ADMIN)
                 .requestMatchers("/api/projects/*/git-credentials").hasRole(ADMIN)
+                .requestMatchers(GET, "/api/projects/*/account-links").hasRole(ADMIN)
+                .requestMatchers(POST, "/api/projects/*/account-links").hasRole(ADMIN)
+                .requestMatchers(DELETE, "/api/projects/*/account-links/*").hasRole(ADMIN)
                 .requestMatchers(POST, "/api/projects").hasRole(ADMIN)
                 // Makes the server contact a caller-supplied host: admin only, whatever the per-project check needs.
                 .requestMatchers(POST, "/api/projects/git-check").hasRole(ADMIN)
