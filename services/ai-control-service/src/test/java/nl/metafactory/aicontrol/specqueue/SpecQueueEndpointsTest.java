@@ -6,12 +6,15 @@ import nl.metafactory.aicontrol.model.Project;
 import nl.metafactory.aicontrol.model.SpecFile;
 import nl.metafactory.aicontrol.model.SpecQueueFailureReason;
 import nl.metafactory.aicontrol.model.SpecQueueItemStatus;
+import nl.metafactory.aicontrol.projectaccess.domain.ProjectAccountLink;
+import nl.metafactory.aicontrol.projectaccess.persistence.ProjectAccountLinkRepository;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
 import nl.metafactory.aicontrol.service.ProjectSpecService;
 import nl.metafactory.aicontrol.specqueue.domain.SpecQueueItem;
 import nl.metafactory.aicontrol.specqueue.persistence.SpecQueueEventRepository;
 import nl.metafactory.aicontrol.specqueue.persistence.SpecQueueItemRepository;
 import nl.metafactory.aicontrol.specqueue.persistence.SpecQueueRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +56,7 @@ class SpecQueueEndpointsTest {
     @Autowired SpecQueueRepository queues;
     @Autowired SpecQueueItemRepository items;
     @Autowired SpecQueueEventRepository events;
+    @Autowired ProjectAccountLinkRepository accountLinks;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @MockitoBean JwtDecoder jwtDecoder;
@@ -64,15 +68,22 @@ class SpecQueueEndpointsTest {
     @BeforeEach
     void setUp() {
         // The event repository is append-only by design, so clean up with plain SQL, children first.
-        for (String table : List.of("spec_queue_events", "spec_queue_item_pull_requests", "spec_queue_items", "spec_queues")) {
+        for (String table : List.of("spec_queue_events", "spec_queue_item_pull_requests", "spec_queue_items", "spec_queues",
+                "project_account_links")) {
             jdbc.update("delete from " + table);
         }
         Project p = new Project();
         p.setName("proj-" + UUID.randomUUID());
         projectId = projects.save(p).getId();
+        linkUserTo(projectId);
         when(embabel.getWorkflowStrict("wf-1")).thenReturn(Optional.of(workflow("wf-1", p.getName(), false)));
         when(specService.listSpecFiles(projectId)).thenReturn(
                 List.of(specFile("a.md", "héllo"), specFile("b.md", "b"), specFile("sub/c.md", "c")));
+    }
+
+    @AfterEach
+    void removeAccountLinks() {
+        jdbc.update("delete from project_account_links");
     }
 
     private static WorkflowDefinitionDto workflow(String id, String project, boolean prompt) {
@@ -94,6 +105,10 @@ class SpecQueueEndpointsTest {
     private static RequestPostProcessor admin() {
         return jwt().jwt(j -> j.subject("admin-1").claim("realm_access", Map.of("roles", List.of("openjcockpit-admin"))))
                 .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_openjcockpit-admin"));
+    }
+
+    private void linkUserTo(UUID project) {
+        accountLinks.save(ProjectAccountLink.assign(project, "user-1", "alice", "admin", Instant.now()));
     }
 
     private String base() {
@@ -124,9 +139,23 @@ class SpecQueueEndpointsTest {
 
     @Test
     void unknownProjectIs404() throws Exception {
-        mvc.perform(get("/api/projects/" + UUID.randomUUID() + "/spec-queue").with(user()))
+        mvc.perform(get("/api/projects/" + UUID.randomUUID() + "/spec-queue").with(admin()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"));
+    }
+
+    @Test
+    void operatorNotLinkedToTheProjectIsForbidden() throws Exception {
+        Project other = new Project();
+        other.setName("other-" + UUID.randomUUID());
+        UUID otherId = projects.save(other).getId();
+
+        mvc.perform(get("/api/projects/" + otherId + "/spec-queue").with(user()))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/projects/" + otherId + "/spec-queue/items").with(user())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"specFile\":\"a.md\",\"workflowId\":\"wf-1\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(items.count()).isZero();
     }
 
     @Test
@@ -301,6 +330,7 @@ class SpecQueueEndpointsTest {
         Project other = new Project();
         other.setName("other-" + UUID.randomUUID());
         UUID otherId = projects.save(other).getId();
+        linkUserTo(otherId);
         mvc.perform(delete("/api/projects/" + otherId + "/spec-queue/items/" + id).with(user()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("ITEM_NOT_FOUND"));

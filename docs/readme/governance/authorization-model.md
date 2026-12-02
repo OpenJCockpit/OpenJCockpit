@@ -3,13 +3,14 @@
 OpenJCockpit authorizes every API call by **Keycloak realm role**, and it **denies by default**. A
 signed-in user with no OpenJCockpit role can authenticate but can call nothing. Each dashboard API route
 is mapped to the least role allowed to call it, and any route without a mapping is refused, including a
-newly added endpoint.
+newly added endpoint. On top of the role, a project is open only to administrators and to the accounts
+linked to it (see [Project access](#project-access)).
 
 ## Roles
 
 | Realm role              | Grants                                                                                                                                                       | Implies                     |
 |-------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------|
-| `openjcockpit-admin`    | Everything: project create/update/activate/deactivate, git credentials, project integration config (Hermes, Jira, document folder), OPA config, spec-queue settings, skills-marketplace connections, A2A services, actuator metrics/loggers | operator, approver, viewer  |
+| `openjcockpit-admin`    | Everything, on every project: project create/update/activate/deactivate, linking accounts to projects, git credentials, project integration config (Hermes, Jira, document folder), OPA config, spec-queue settings, skills-marketplace connections, A2A services, actuator metrics/loggers | operator, approver, viewer  |
 | `openjcockpit-operator` | Start and stop workflow runs (including preflight), manage workflows, workflow groups, agent/skill/subagent definitions, spec files, spec init, git check and spec queues | viewer                      |
 | `openjcockpit-approver` | Decide (accept/deny) workflow approval gates                                                                                                                 | viewer                      |
 | `openjcockpit-viewer`   | Read-only: the listed `GET` endpoints, plus the side-effect-free `POST /api/model-routing/decision`                                                          | none                        |
@@ -31,7 +32,8 @@ Role names are case-sensitive. Tokens carry them in `realm_access.roles`, and th
 - **ai-control-service** (the dashboard's API) is the primary enforcement point. URL rules in
   `config/SecurityConfig` map every route and end with `anyRequest().denyAll()`. Read routes are listed one
   by one, with no `/api/**` wildcard. `SpecQueueController#updateSpecQueueSettings` also carries an
-  `@PreAuthorize` for admin.
+  `@PreAuthorize` for admin. After the URL rules, `projectaccess/web/ProjectAccessFilter` checks project
+  membership on every `/api/projects/{projectId}/**` route.
 - **embabel-agent-service** re-checks the important mutations (defence in depth). ai-control relays the
   user's own bearer token for user-initiated calls, so the user's realm roles reach embabel too. Approval
   decisions need approver. Workflow, workflow-group and definition mutations need operator. Starting a
@@ -47,7 +49,8 @@ missing or invalid token gets **401**. `/actuator/health` and `/actuator/info` a
 ## Endpoint → role matrix (ai-control-service)
 
 `{id}` placeholders are any value. "authenticated" means any valid token, after which the controller
-checks the caller's client.
+checks the caller's client. Every `/api/projects/{id}/...` row also requires project access (admin, or an
+account linked to the project).
 
 | Method | Path | Role |
 |---|---|---|
@@ -63,6 +66,8 @@ checks the caller's client.
 | GET | `/api/projects/{id}/hermes-config`, `/jira-config`, `/document-folder-config` | viewer (secrets are write-only) |
 | POST, DELETE | `/api/projects/{id}/hermes-config`, `/jira-config`, `/document-folder-config` | admin |
 | GET, POST, DELETE | `/api/projects/{id}/git-credentials` | admin |
+| GET, POST | `/api/projects/{id}/account-links` | admin |
+| DELETE | `/api/projects/{id}/account-links/{accountId}` | admin |
 | POST | `/api/projects/{id}/git-check` | operator |
 | GET | `/api/projects/{id}/spec-files`, `/spec-init/status` | viewer |
 | PUT | `/api/projects/{id}/spec-files` | operator |
@@ -117,17 +122,42 @@ row to `AuthorizationMatrixTest.ENDPOINTS` and to this table. Until then the end
 The `/internal/**` endpoints check the `azp` claim in their controller. A human token, even an admin's,
 is rejected there with 403.
 
-## Project scope
+## Project access
 
-OpenJCockpit has **no project membership**. `Project.owner` is a free-text label and is not tied to any
-identity. Project scope is therefore **enforced by role only**. An operator can run workflows and manage
-spec queues for every project, a viewer can read every project, and an approver can decide gates on every
-run.
+A project is linked to IAM **accounts**: the Keycloak user id, the token's `sub` claim. The links are
+stored in OpenJCockpit's database (`project_account_links`), not in Keycloak. Keycloak still decides
+*what* a user may do (the realm role); the link decides *on which project*.
 
-This is a **known limitation**. Per-project authorization would need a membership model (users or groups
-per project) and a check on every project-scoped route, including routes that address a run or workflow
-rather than a project. Until that exists, split tenants across separate deployments or realms, not
-separate projects.
+| Caller | Projects reached |
+|---|---|
+| `openjcockpit-admin` | every project, linked or not |
+| any other role | only the projects its `sub` is linked to |
+| a token without `sub` | none |
+
+Where it is enforced (`projectaccess` package in ai-control-service):
+
+- `ProjectAccessFilter` runs after the URL rules and answers **403** (`FORBIDDEN`) for any
+  `/api/projects/{projectId}/**` request on a project the caller is not linked to. A non-admin gets 403
+  for an unknown project too, so project ids cannot be probed.
+- `GET /api/projects` and `GET /api/projects/all` list only the caller's linked projects.
+- `POST /api/agentic-workflows/start`, `POST /api/agentic-workflows/preflight` and
+  `POST /api/workflows/{id}/start` check the `projectId` they carry in the body or query.
+
+Only administrators manage links: `GET`/`POST /api/projects/{id}/account-links` and
+`DELETE /api/projects/{id}/account-links/{accountId}`. Every change is logged
+(`project-access.assigned` / `project-access.revoked`, with project, account and administrator). The
+dashboard offers this as **Project settings → Access**, which only administrators see.
+
+**Rolling out:** an existing project has no links, so after the upgrade only administrators can open it
+until an administrator links the accounts that need it. With `ENABLE_KEYCLOAK=false` the local identity
+is an administrator, so local development is unaffected.
+
+**Finding an account id:** Keycloak admin console → realm `openjcockpit` → *Users* → user → *ID*.
+
+**Not yet scoped by project:** routes that address a run, job or workflow rather than a project
+(`/api/agent-runs/{runId}/**`, `/api/git-workspace-jobs/{jobId}/**`, `/api/workflows/**` reads,
+`/api/workspaces/{customerId}`, `/api/specs/{customerId}`). Their ids are only exposed through
+project-scoped screens, but a caller who knows such an id can still reach it with the matching role.
 
 ## Assigning roles in Keycloak
 
@@ -168,6 +198,6 @@ the default role.
 
 ## Dashboard behaviour
 
-The dashboard hides only the spec-queue auto-merge toggle for non-admins (`isOpenJCockpitAdmin()`, a UI
-hint only). Other admin and operator actions stay visible. When a user lacks the role, the server answers
+The dashboard hides the spec-queue auto-merge toggle and the project settings sections General,
+Repository and Access for non-admins (a UI hint only, from the `openjcockpit-admin` realm role). Other admin and operator actions stay visible. When a user lacks the role, the server answers
 403 and the dashboard shows the server's message in its usual error area.

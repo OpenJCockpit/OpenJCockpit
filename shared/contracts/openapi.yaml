@@ -35,6 +35,10 @@ paths:
     $ref: 'paths/git-check.yaml#/gitStatus'
   /api/projects/{id}/git-credentials:
     $ref: 'paths/git-credentials.yaml#/gitCredentials'
+  /api/projects/{id}/account-links:
+    $ref: 'paths/project-account-links.yaml#/projectAccountLinks'
+  /api/projects/{id}/account-links/{accountId}:
+    $ref: 'paths/project-account-links.yaml#/projectAccountLink'
   /api/projects/{projectId}/spec-files:
     $ref: 'paths/project-spec.yaml#/specFiles'
   /api/projects/{projectId}/spec-init/status:
@@ -222,6 +226,10 @@ components:
       $ref: 'schemas/project.yaml#/ProjectRequest'
     NewProjectFlagRequest:
       $ref: 'schemas/project.yaml#/NewProjectFlagRequest'
+    ProjectAccountLinkDto:
+      $ref: 'schemas/project.yaml#/ProjectAccountLinkDto'
+    ProjectAccountLinkRequest:
+      $ref: 'schemas/project.yaml#/ProjectAccountLinkRequest'
     ProjectHermesConfigDto:
       $ref: 'schemas/project.yaml#/ProjectHermesConfigDto'
     ProjectHermesConfigRequest:

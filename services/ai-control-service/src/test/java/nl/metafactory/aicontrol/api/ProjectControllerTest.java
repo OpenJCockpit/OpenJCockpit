@@ -6,6 +6,8 @@ import nl.metafactory.aicontrol.model.GitStatus;
 import nl.metafactory.aicontrol.model.NewProjectFlagRequest;
 import nl.metafactory.aicontrol.model.ProjectDto;
 import nl.metafactory.aicontrol.model.ProjectRequest;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessScope;
 import nl.metafactory.aicontrol.service.ProjectService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,10 +45,14 @@ class ProjectControllerTest {
     @MockitoBean
     private ProjectService service;
 
+    @MockitoBean
+    private ProjectAccessPolicy accessPolicy;
+
     @Test
     void getActiveProjectsReturnsOnlyActiveProjects() throws Exception {
         var id = UUID.randomUUID();
-        when(service.listActive()).thenReturn(List.of(dto(id, "Alpha", (short) 1)));
+        when(accessPolicy.currentScope()).thenReturn(ProjectAccessScope.unrestricted());
+        when(service.listActive(ProjectAccessScope.unrestricted())).thenReturn(List.of(dto(id, "Alpha", (short) 1)));
 
         mockMvc.perform(get("/api/projects"))
                 .andExpect(status().isOk())
@@ -58,7 +64,8 @@ class ProjectControllerTest {
     void getAllProjectsReturnsAllIncludingInactive() throws Exception {
         var id1 = UUID.randomUUID();
         var id2 = UUID.randomUUID();
-        when(service.listAll()).thenReturn(List.of(dto(id1, "Alpha", (short) 1), dto(id2, "Beta", (short) 0)));
+        when(accessPolicy.currentScope()).thenReturn(ProjectAccessScope.unrestricted());
+        when(service.listAll(ProjectAccessScope.unrestricted())).thenReturn(List.of(dto(id1, "Alpha", (short) 1), dto(id2, "Beta", (short) 0)));
 
         mockMvc.perform(get("/api/projects/all"))
                 .andExpect(status().isOk())

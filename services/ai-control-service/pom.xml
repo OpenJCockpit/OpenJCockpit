@@ -247,6 +247,8 @@
                                 <importMapping>ProjectDto=nl.metafactory.aicontrol.model.ProjectDto</importMapping>
                                 <importMapping>ProjectRequest=nl.metafactory.aicontrol.model.ProjectRequest</importMapping>
                                 <importMapping>NewProjectFlagRequest=nl.metafactory.aicontrol.model.NewProjectFlagRequest</importMapping>
+                                <importMapping>ProjectAccountLinkDto=nl.metafactory.aicontrol.model.ProjectAccountLinkDto</importMapping>
+                                <importMapping>ProjectAccountLinkRequest=nl.metafactory.aicontrol.model.ProjectAccountLinkRequest</importMapping>
                                 <importMapping>ProjectHermesConfigDto=nl.metafactory.aicontrol.model.ProjectHermesConfigDto</importMapping>
                                 <importMapping>ProjectHermesConfigRequest=nl.metafactory.aicontrol.model.ProjectHermesConfigRequest</importMapping>
                                 <importMapping>ProjectJiraConfigDto=nl.metafactory.aicontrol.model.ProjectJiraConfigDto</importMapping>
@@ -362,6 +364,8 @@
                                 <schemaMapping>ProjectDto=nl.metafactory.aicontrol.model.ProjectDto</schemaMapping>
                                 <schemaMapping>ProjectRequest=nl.metafactory.aicontrol.model.ProjectRequest</schemaMapping>
                                 <schemaMapping>NewProjectFlagRequest=nl.metafactory.aicontrol.model.NewProjectFlagRequest</schemaMapping>
+                                <schemaMapping>ProjectAccountLinkDto=nl.metafactory.aicontrol.model.ProjectAccountLinkDto</schemaMapping>
+                                <schemaMapping>ProjectAccountLinkRequest=nl.metafactory.aicontrol.model.ProjectAccountLinkRequest</schemaMapping>
                                 <schemaMapping>ProjectHermesConfigDto=nl.metafactory.aicontrol.model.ProjectHermesConfigDto</schemaMapping>
                                 <schemaMapping>ProjectHermesConfigRequest=nl.metafactory.aicontrol.model.ProjectHermesConfigRequest</schemaMapping>
                                 <schemaMapping>ProjectJiraConfigDto=nl.metafactory.aicontrol.model.ProjectJiraConfigDto</schemaMapping>

@@ -10,7 +10,7 @@ together with [Security considerations](../governance/security-considerations.md
 | --- | --- |
 | Deployment | Local Docker Compose stack for development; production profiles for Kubernetes and VM/VPS (`deploy/`, [Production runbook](production-runbook.md)), images published per release tag. `embabel-agent-service` and `ai-control-service` run as single replicas. |
 | Authentication | Keycloak. The local stack seeds users and public secrets; the production realm has no users and all secrets come from the environment. |
-| Authorization | Roles viewer / operator / approver / admin, deny by default ([Authorization model](../governance/authorization-model.md)). No per-project membership: roles apply to every project of a deployment. |
+| Authorization | Roles viewer / operator / approver / admin, deny by default ([Authorization model](../governance/authorization-model.md)). Projects are open only to administrators and linked accounts ([Project access](../governance/authorization-model.md#project-access)); run, job and workflow routes are not yet scoped by project. |
 | Multi-tenancy | Tenant claim only for the local service client (`tenant_id=local`). |
 | LLM providers | Local Ollama via LiteLLM plus OpenAI; `OPENAI_API_KEY` required to boot. No automatic provider fallback. |
 | Approval persistence | Runs paused at an approval gate and all decisions are persisted and survive a restart; runs executing an agent or waiting for a child workflow do not. |

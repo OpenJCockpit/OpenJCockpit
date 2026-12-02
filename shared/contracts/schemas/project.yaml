@@ -74,6 +74,37 @@ NewProjectFlagRequest:
     newProject:
       type: integer
 
+ProjectAccountLinkDto:
+  type: object
+  required:
+    - accountId
+    - assignedBy
+    - assignedAt
+  properties:
+    accountId:
+      type: string
+      description: IAM account id (the token subject, `sub`)
+    displayName:
+      type: string
+    assignedBy:
+      type: string
+    assignedAt:
+      type: string
+      format: date-time
+
+ProjectAccountLinkRequest:
+  type: object
+  required:
+    - accountId
+  properties:
+    accountId:
+      type: string
+      maxLength: 255
+      description: IAM account id (the token subject, `sub`)
+    displayName:
+      type: string
+      maxLength: 255
+
 ProjectHermesConfigDto:
   type: object
   required:
