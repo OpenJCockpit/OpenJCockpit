@@ -197,7 +197,8 @@ class ComposeOllamaWiringContractTest {
         for (String name : volumesNode.propertyNames()) {
             volumeNames.add(name);
         }
-        assertEquals(Set.of("workflow-workspaces", "workflow-definitions", "git-mcp-workspaces"), volumeNames);
+        assertEquals(Set.of("postgres-data", "workflow-workspaces", "workflow-definitions", "git-mcp-workspaces"),
+                volumeNames);
     }
 
     @Test

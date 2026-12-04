@@ -21,10 +21,17 @@ class LocalSeedBindingsTest {
     @Autowired Flyway flyway;
 
     @Test
-    void seedsTheFourDeliveryAgentsForTenantLocal() {
+    void seedsTheDeliveryAndDiscoveryAgentsForTenantLocal() {
         var repo = new AgentTenantBindingRepository(jdbc);
         assertThat(repo.enabledAgentIds("local"))
-                .containsExactly("business-analyst", "qa-engineer", "software-developer", "solution-architect");
+                .containsExactly("business-analyst", "discovery-interviewer", "qa-engineer", "software-developer",
+                        "solution-architect", "spec-decomposer");
+        for (String discoveryAgent : java.util.List.of("discovery-interviewer", "spec-decomposer")) {
+            var binding = repo.find("local", discoveryAgent).orElseThrow();
+            assertThat(binding.modelAlias()).isEqualTo("agent-chat");
+            assertThat(binding.allowedTools()).isEmpty();
+            assertThat(binding.requiredGuardrails()).containsExactly("pii-protection");
+        }
         var ba = repo.find("local", "business-analyst").orElseThrow();
         assertThat(ba.modelAlias()).isEqualTo("agent-chat");
         assertThat(ba.allowedTools()).containsExactlyInAnyOrder("git.list_files", "git.read_file");
