@@ -5,8 +5,6 @@ import nl.metafactory.agents.workflow.model.WorkflowDefinition;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import nl.metafactory.agents.workflow.agents.WorkflowAgentLinks;
-
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -17,45 +15,25 @@ public class WorkflowDefinitionRepository {
 
     private final Path dir;
     private final YamlDefinitionStore store;
-    private final WorkflowAgentLinks agentLinks;
     private final WorkflowGraphConverter graphConverter;
-
-    /** Without a converter nothing is converted on read: the pre-graph behaviour, kept for plain callers. */
-    public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
-                                        WorkflowAgentLinks agentLinks) {
-        this(properties, store, agentLinks, null);
-    }
 
     @Autowired
     public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
-                                        WorkflowAgentLinks agentLinks, WorkflowGraphConverter graphConverter) {
+                                        WorkflowGraphConverter graphConverter) {
         this.dir = Path.of(properties.getPath(), "workflows");
         this.store = store;
-        this.agentLinks = agentLinks;
         this.graphConverter = graphConverter;
     }
 
     public List<WorkflowDefinition> findAll() {
         return store.listWithKeys(dir, WorkflowDefinition.class).stream()
-                .map(entry -> withGraph(ensureId(entry.getKey(), withLinkedAgents(entry.getKey(), entry.getValue()))))
+                .map(entry -> withDerivedTopology(withGraph(ensureId(entry.getKey(), entry.getValue()))))
                 .toList();
-    }
-
-    /** Like {@link #findAll()} but never converts or writes: for the migration dry-run and its report. */
-    public List<WorkflowDefinition> findAllWithoutConversion() {
-        return store.listWithKeys(dir, WorkflowDefinition.class).stream()
-                .map(entry -> withLinkedAgents(entry.getKey(), entry.getValue()))
-                .toList();
-    }
-
-    /** The folder holding the definition files; the migration backs it up before writing. */
-    public Path definitionsDirectory() {
-        return dir;
     }
 
     public Optional<WorkflowDefinition> findById(String id) {
         return store.find(dir, id, WorkflowDefinition.class)
-                .map(definition -> withGraph(ensureId(id, withLinkedAgents(id, definition))));
+                .map(definition -> withDerivedTopology(withGraph(ensureId(id, definition))));
     }
 
     /**
@@ -66,28 +44,33 @@ public class WorkflowDefinitionRepository {
      * A failed conversion only sets {@code NEEDS_ATTENTION}; it never blocks a read.
      */
     private WorkflowDefinition withGraph(WorkflowDefinition definition) {
-        return graphConverter == null ? definition : graphConverter.convert(definition);
+        return graphConverter.convert(definition);
     }
 
     /**
-     * A workflow's agents come from the linking table only (agent references, in order). Agent ids a
-     * pre-catalog YAML file still carries (built-in pipeline stages) are dropped: such workflows have
-     * to be re-linked to catalog agents in Workflow design.
+     * {@code agentIds} and {@code approvalGate} are no longer stored (ADR 002, P5): the graph is the only
+     * source of a workflow's topology. They stay on the object as a read-only projection of a graph the run
+     * loop can execute, so the API, the spec queue and the run state keep working; a graph that is not a
+     * chain projects to no agents.
      */
-    private WorkflowDefinition withLinkedAgents(String storedKey, WorkflowDefinition definition) {
-        String id = definition.id() != null && !definition.id().isBlank() ? definition.id() : storedKey;
-        return definition.withAgentIds(agentLinks.find(id));
+    private WorkflowDefinition withDerivedTopology(WorkflowDefinition definition) {
+        if (!WorkflowGraphConverter.hasGraph(definition)) {
+            return definition;
+        }
+        var plan = WorkflowGraphRunPlanner.plan(definition.graph());
+        return plan.executable()
+                ? definition.withTopology(plan.agentIds(), plan.approvalGate())
+                : definition.withTopology(List.of(), null);
     }
 
     public WorkflowDefinition save(WorkflowDefinition definition) {
         WorkflowDefinition withId = hasId(definition) ? definition : withGeneratedId(definition);
         // New and imported workflows (and the seed bundle) get their graph here, so a fresh install
         // never holds linear-only workflows (spec section 5, steps 3 and 4).
-        return persist(graphConverter == null ? withId : graphConverter.convert(withId));
+        return withDerivedTopology(persist(graphConverter.convert(withId)));
     }
 
     public boolean deleteById(String id) {
-        agentLinks.delete(id);
         return store.delete(dir, id);
     }
 
@@ -102,10 +85,10 @@ public class WorkflowDefinitionRepository {
             return definition;
         }
         WorkflowDefinition withId = withGeneratedId(definition);
-        WorkflowDefinition saved = persist(withId);
+        // Converted first: this rewrite would otherwise strip the topology a graph-less file still carries.
+        WorkflowDefinition saved = persist(graphConverter.convert(withId));
         if (!withId.id().equals(storedKey)) {
             store.delete(dir, storedKey);
-            agentLinks.delete(storedKey);
         }
         return saved;
     }
@@ -118,11 +101,8 @@ public class WorkflowDefinitionRepository {
      * the ADR-007 wither, so a future component cannot be dropped by this strip (BR-6).
      */
     private WorkflowDefinition persist(WorkflowDefinition definition) {
-        List<String> agents = definition.agentIds() == null ? List.of() : definition.agentIds();
-        agentLinks.replace(definition.id(), agents);
-        WorkflowDefinition saved = store.save(dir, definition.id(),
-                definition.withLastExecution(null, null).withAgentIds(List.of()));
-        return saved.withAgentIds(List.copyOf(agents));
+        return store.save(dir, definition.id(),
+                definition.withLastExecution(null, null).withTopology(List.of(), null));
     }
 
     private boolean hasId(WorkflowDefinition definition) {

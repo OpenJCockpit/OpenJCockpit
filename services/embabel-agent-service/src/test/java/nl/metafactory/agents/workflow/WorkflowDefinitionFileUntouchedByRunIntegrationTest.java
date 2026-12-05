@@ -2,7 +2,6 @@ package nl.metafactory.agents.workflow;
 
 import nl.metafactory.agents.workflow.agents.AgentInvocationException;
 import nl.metafactory.agents.workflow.agents.AgentWorkflowProperties;
-import nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks;
 import nl.metafactory.agents.workflow.agents.WorkflowAgentInvoker;
 
 import nl.metafactory.agents.approval.ApprovalGateCoordinator;
@@ -124,7 +123,9 @@ class WorkflowDefinitionFileUntouchedByRunIntegrationTest {
                 name: "%s"
                 projectName: "Test Project"
                 description: desc
-                agentIds: []
+                agentIds:
+                  - local:analyst
+                  - local:reviewer
                 status: ACTIVE
                 """.formatted(id, name), StandardOpenOption.CREATE);
     }
@@ -147,12 +148,7 @@ class WorkflowDefinitionFileUntouchedByRunIntegrationTest {
     private WorkflowDefinitionRepository buildRepository() {
         WorkflowDefinitionProperties properties = new WorkflowDefinitionProperties();
         properties.setPath(definitionsRoot.toString());
-        // A workflow's agents live in the linking table (not in the YAML file this test guards).
-        var links = new InMemoryWorkflowAgentLinks();
-        for (String id : List.of("wf-completed", "wf-failed", "wf-cancelled", "wf-blocked")) {
-            links.replace(id, List.of("local:analyst", "local:reviewer"));
-        }
-        return new WorkflowDefinitionRepository(properties, new YamlDefinitionStore(), links);
+        return new WorkflowDefinitionRepository(properties, new YamlDefinitionStore(), new nl.metafactory.agents.workflow.WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties()));
     }
 
     private EmbabelOrchestrator buildOrchestrator(AgentRunStore runStore, WorkflowAgentInvoker invoker) {

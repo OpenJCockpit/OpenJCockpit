@@ -60,7 +60,7 @@ class WorkflowExecutionServiceChainDepthTest {
         var properties = new WorkflowDefinitionProperties();
         properties.setPath(tempDir.toString());
         var store = new YamlDefinitionStore();
-        workflowRepository = new WorkflowDefinitionRepository(properties, store, new nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks());
+        workflowRepository = new WorkflowDefinitionRepository(properties, store, new nl.metafactory.agents.workflow.WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties()));
         var groupRepository = mock(WorkflowGroupRepository.class);
         var triggerProperties = new WorkflowTriggerProperties();
         workflowChainResolver = new WorkflowChainResolver(workflowRepository, groupRepository, triggerProperties);

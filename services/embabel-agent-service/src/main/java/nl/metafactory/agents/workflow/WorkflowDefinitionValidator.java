@@ -30,7 +30,6 @@ public class WorkflowDefinitionValidator {
 
     public void validateForWrite(WorkflowDefinition definition) {
         requireGroupOrProject(definition);
-        requireAtLeastOneAgent(definition);
         requireCatalogAgentReferences(definition, true);
         validateApprovalGate(definition);
         orbValidator.validateForWrite(definition);
@@ -51,7 +50,6 @@ public class WorkflowDefinitionValidator {
      */
     public void validateStructuralRulesForImport(WorkflowDefinition definition) {
         requireGroupOrProject(definition);
-        requireAtLeastOneAgent(definition);
         requireCatalogAgentReferences(definition, false);
         validateApprovalGate(definition);
     }
@@ -62,7 +60,8 @@ public class WorkflowDefinitionValidator {
      * accepted for workflows. On a write the referenced agent must also exist (when verifiable).
      */
     private void requireCatalogAgentReferences(WorkflowDefinition definition, boolean checkExistence) {
-        for (String key : definition.agentIds()) {
+        List<String> agentIds = definition.agentIds() != null ? definition.agentIds() : List.of();
+        for (String key : agentIds) {
             var ref = AgentRef.parse(key).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "'" + key + "' is not an agent reference. Link agents from Workflow design → Agents "
                             + "(local:<id> or a2a:<provider>:<id>) in workflow '" + definition.id() + "'."));
@@ -72,7 +71,7 @@ public class WorkflowDefinitionValidator {
                 });
             }
         }
-        if (definition.agentIds().stream().distinct().count() != definition.agentIds().size()) {
+        if (agentIds.stream().distinct().count() != agentIds.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "An agent can be linked only once per workflow ('" + definition.id() + "').");
         }
@@ -85,13 +84,6 @@ public class WorkflowDefinitionValidator {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A workflow without a group must be linked to a project: fill in groupId or projectName"
                     + (definition.id() != null && !definition.id().isBlank() ? " (workflow " + definition.id() + ")" : ""));
-        }
-    }
-
-    private void requireAtLeastOneAgent(WorkflowDefinition definition) {
-        if (definition.agentIds() == null || definition.agentIds().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "At least one agent must be linked to workflow '" + definition.id() + "'.");
         }
     }
 

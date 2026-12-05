@@ -81,17 +81,20 @@ class WorkflowControllerApprovalGateValidationTest {
     }
 
     @Test
-    void updateRejectsAGatePlacedAfterAStageNotInAgentIds() throws Exception {
-        var invalid = workflow("wf-1", List.of("local:requirement"), new ApprovalGateConfig(true, "local:review"));
-        when(repository.findById("wf-1")).thenReturn(java.util.Optional.of(workflow("wf-1",
-                List.of("local:requirement"), null)));
+    void updateIgnoresAGateInTheBodyBecauseTheGateComesFromTheGraph() throws Exception {
+        var body = workflow("wf-1", List.of("local:requirement"), new ApprovalGateConfig(true, "local:review"));
+        var existing = workflow("wf-1", List.of("local:requirement"), null);
+        when(repository.findById("wf-1")).thenReturn(java.util.Optional.of(existing));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
 
         mockMvc.perform(put("/api/workflows/wf-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(invalid)))
-                .andExpect(status().isBadRequest());
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk());
 
-        verify(repository, never()).save(any());
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().approvalGate()).isNull();
     }
 
     @Test

@@ -108,21 +108,9 @@ class WorkflowDefinitionValidatorTest {
     }
 
     @Test
-    void validateForWriteThrowsWhenAgentIdsIsEmpty() {
-        var invalid = workflow("wg-1", null, List.of(), null);
-
-        assertThatThrownBy(() -> validator.validateForWrite(invalid))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("At least one agent must be linked to workflow 'wf-1'.");
-    }
-
-    @Test
-    void validateForWriteThrowsWhenAgentIdsIsNull() {
-        var invalid = workflow("wg-1", null, null, null);
-
-        assertThatThrownBy(() -> validator.validateForWrite(invalid))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("At least one agent must be linked to workflow 'wf-1'.");
+    void validateForWriteAcceptsAWorkflowWithoutAgentsBecauseTheGraphHoldsThem() {
+        validator.validateForWrite(workflow("wg-1", null, List.of(), null));
+        validator.validateForWrite(workflow("wg-1", null, null, null));
     }
 
     @Test
@@ -130,18 +118,6 @@ class WorkflowDefinitionValidatorTest {
         var valid = workflow("wg-1", null, List.of("local:requirement"), null);
 
         validator.validateForWrite(valid);
-    }
-
-    @Test
-    void requireAtLeastOneAgentStillFiresWithItsUnchangedMessageForAnOrbsOnlyAgentLessWorkflow() {
-        var orbsOnlyNoAgents = new WorkflowDefinition("wf-1", "Onboarding", null, "wg-1", "desc",
-                List.of(), List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null, null,
-                List.of(new nl.metafactory.agents.workflow.model.WorkflowOrb("wf-other",
-                        nl.metafactory.agents.workflow.model.WorkflowOrbMode.SEQUENTIAL, null)));
-
-        assertThatThrownBy(() -> validator.validateForWrite(orbsOnlyNoAgents))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("At least one agent must be linked to workflow 'wf-1'.");
     }
 
     @Test

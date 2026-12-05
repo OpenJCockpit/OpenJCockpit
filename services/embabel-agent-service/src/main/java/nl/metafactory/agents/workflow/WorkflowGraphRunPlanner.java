@@ -99,6 +99,20 @@ public final class WorkflowGraphRunPlanner {
         return walk(start, nodes, outgoing);
     }
 
+    /** Every catalog agent reference on an agent node of the graph, in node order, whatever the graph's shape. */
+    public static List<String> agentRefs(Map<String, Object> graph) {
+        List<String> refs = new ArrayList<>();
+        for (Map<String, Object> node : maps(graph == null ? null : graph.get("nodes"))) {
+            if ("agent".equals(String.valueOf(node.get("type")))) {
+                String ref = String.valueOf(map(node.get("config")).get("agentRef"));
+                if (AgentRef.isRef(ref)) {
+                    refs.add(ref);
+                }
+            }
+        }
+        return refs;
+    }
+
     private static RunPlan walk(String start, Map<String, Map<String, Object>> nodes, Map<String, List<Edge>> outgoing) {
         List<String> agentIds = new ArrayList<>();
         Set<String> visited = new HashSet<>();

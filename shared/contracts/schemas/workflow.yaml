@@ -210,7 +210,6 @@ WorkflowDefinitionDto:
     - name
     - projectName
     - description
-    - agentIds
     - subagentNames
     - skillNames
     - mcpTools
@@ -228,15 +227,11 @@ WorkflowDefinitionDto:
       type: string
     agentIds:
       type: array
-      minItems: 1
       description: >-
-        The agents this workflow runs, in execution order, as references to the central
-        agent catalog (Workflow design -> Agents): `local:<agent-id>` for the repository
-        /agents folder or `a2a:<provider>:<agent-name>` for an A2A provider agent (e.g.
-        `a2a:litellm:qa-engineer`). Stored in the workflow_agent_refs linking table. Each
-        agent receives the workflow input plus the previous agents' outputs. At least one
-        agent is required; each may appear only once. Built-in pipeline stage ids are no
-        longer accepted.
+        Read-only (ignored on write). The agents this workflow runs, in execution order, as references to the central
+        agent catalog (`local:<agent-id>` or `a2a:<provider>:<agent-name>`), projected from the
+        workflow's graph when the graph is a chain the runner can execute (empty otherwise). The graph is
+        the only stored topology: ignored on write, change it with PUT /api/workflows/{id}/graph.
       items:
         type: string
     subagentNames:
@@ -259,6 +254,7 @@ WorkflowDefinitionDto:
       type: boolean
     promptInstructions:
       type: string
+    # Read-only like agentIds: projected from the graph's approval node, ignored on write.
     approvalGate:
       $ref: '#/ApprovalGateConfigDto'
     workflowOrbs:

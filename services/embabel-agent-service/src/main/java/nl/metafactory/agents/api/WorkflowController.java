@@ -7,7 +7,6 @@ import nl.metafactory.agents.workflow.WorkflowDefinitionRepository;
 import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
 import nl.metafactory.agents.workflow.WorkflowGraphConverter;
-import nl.metafactory.agents.workflow.WorkflowGraphRunPlanner;
 import nl.metafactory.agents.workflow.WorkflowGraphValidator;
 import nl.metafactory.agents.workflow.WorkflowGroupRepository;
 import nl.metafactory.agents.workflow.model.WorkflowGraphConversionReport;
@@ -136,17 +135,9 @@ public class WorkflowController {
         }
         graphValidator.requireValid(graph);
         WorkflowDefinition existing = findExisting(id);
-        WorkflowGraphStatus status = existing.graphStatus() != null
-                ? existing.graphStatus() : WorkflowGraphStatus.CONVERTED;
-        WorkflowDefinition updated = existing.withGraph(graph, status);
-        // Write one, read both (R1): a graph the run loop can execute is mirrored into the linear fields, so
-        // anything still reading agentIds/approvalGate agrees with the graph. A graph that is not a chain
-        // keeps the last linear fields; it cannot be started (WorkflowExecutionService refuses it).
-        var plan = WorkflowGraphRunPlanner.plan(graph);
-        if (plan.executable()) {
-            updated = updated.withTopology(plan.agentIds(), plan.approvalGate());
-        }
-        return repository.save(updated).graph();
+        // A graph a person saved has been looked at: it no longer needs attention. agentIds and approvalGate
+        // are not stored any more; the repository projects them from this graph on every read.
+        return repository.save(existing.withGraph(graph, WorkflowGraphStatus.CONVERTED)).graph();
     }
 
     /**
@@ -181,35 +172,25 @@ public class WorkflowController {
         return definition.graph() == null ? definition : definition.withGraph(null, definition.graphStatus());
     }
 
-    private static boolean topologyDiffers(WorkflowDefinition existing, WorkflowDefinition incoming) {
-        return !Objects.equals(existing.agentIds(), incoming.agentIds())
-                || !Objects.equals(existing.approvalGate(), incoming.approvalGate());
-    }
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WorkflowDefinition create(@RequestBody WorkflowDefinition definition) {
         validator.validateForWrite(definition);
-        // The graph is written only through PUT /{id}/graph or an import, never through the linear body.
+        // The graph is written only through PUT /{id}/graph or an import, never through the linear body; the
+        // repository converts the body's linear fields, so a new workflow always has a graph (an empty starter
+        // graph, flagged NEEDS_ATTENTION, when it has no agents yet).
         return withoutGraph(repository.save(definition.withGraph(null, null)));
     }
 
     @PutMapping("/{id}")
     public WorkflowDefinition update(@PathVariable String id, @RequestBody WorkflowDefinition definition) {
-        validator.validateForWrite(definition);
         WorkflowDefinition existing = findExisting(id);
-        // A linear write must not wipe the stored graph: the dashboard's body carries none. While the graph
-        // is still the plain conversion of the old linear fields, it is regenerated from the new ones so the
-        // two never diverge; a graph that was edited as a graph is kept (spec risk R1, enforced in P3.3).
-        boolean pureConversion = existing.graph() != null
-                && existing.graph().equals(graphConverter.fromLinear(existing).graph());
-        if (existing.graph() != null && !pureConversion && topologyDiffers(existing, definition)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Workflow '" + id + "' is defined by its graph; "
-                    + "change its agents or approval gate through PUT /api/workflows/" + id + "/graph");
-        }
-        return withoutGraph(repository.save(pureConversion
-                ? definition.withGraph(null, null)
-                : definition.withGraph(existing.graph(), existing.graphStatus())));
+        // The agents and the approval gate come from the stored graph, whatever the body says: they are a
+        // projection of it, and changing them means PUT /api/workflows/{id}/graph. The body's copy is only
+        // replaced here so the write checks (orb anchors) run against what the workflow really has.
+        WorkflowDefinition incoming = definition.withTopology(existing.agentIds(), existing.approvalGate());
+        validator.validateForWrite(incoming);
+        return withoutGraph(repository.save(incoming.withGraph(existing.graph(), existing.graphStatus())));
     }
 
     /**

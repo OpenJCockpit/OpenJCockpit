@@ -194,7 +194,7 @@ class WorkflowStartupSeedOnlyIntegrationTest {
     void theOnlyStartupRunnersAreTheImporterAndTheSpecInitializerInThatOrder() {
         String[] runnerBeanNames = context.getBeanNamesForType(ApplicationRunner.class);
         assertThat(runnerBeanNames).containsExactlyInAnyOrder("defaultWorkflowImporter", "specWorkflowInitializer", "agentRunReconciliationService",
-                "parkedRunRehydrator", "workflowGraphMigrationRunner");
+                "parkedRunRehydrator");
 
         List<ApplicationRunner> orderedRunners = context.getBeanProvider(ApplicationRunner.class).orderedStream().toList();
         assertThat(orderedRunners).isNotEmpty();
@@ -217,13 +217,15 @@ class WorkflowStartupSeedOnlyIntegrationTest {
     @Order(6)
     void theDocumentedHumanRemedyRestoresAStartableWorkflow() throws Exception {
         WorkflowDefinition current = repository.findById("wf-spec-realise").orElseThrow();
-        WorkflowDefinition updated = current.withAgentIds(List.of("a2a:litellm:qa-engineer"));
+        // Linking agents now means saving a graph: the operator draws it in the designer, which PUTs it here.
+        var graph = new WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties())
+                .fromLinear(current.withAgentIds(List.of("a2a:litellm:qa-engineer"))).graph();
 
-        mockMvc.perform(put("/api/workflows/wf-spec-realise")
+        mockMvc.perform(put("/api/workflows/wf-spec-realise/graph")
                         // Changing a workflow needs the operator role.
                         .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_openjcockpit-operator")))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(updated)))
+                        .content(objectMapper.writeValueAsString(graph)))
                 .andExpect(status().isOk());
 
         assertThat(repository.findById("wf-spec-realise").orElseThrow().agentIds())

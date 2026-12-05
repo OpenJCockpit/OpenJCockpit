@@ -2,7 +2,7 @@ package nl.metafactory.agents.workflow;
 
 import nl.metafactory.agents.config.WorkflowDefinitionProperties;
 import nl.metafactory.agents.config.WorkflowTriggerProperties;
-import nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks;
+import nl.metafactory.agents.config.ApprovalGateProperties;
 import nl.metafactory.agents.workflow.model.WorkflowDefinition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +17,12 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** A workflow consists of references to catalog agents, stored in the linking table — not in YAML. */
+/** A workflow consists of references to catalog agents, stored in its graph only (ADR 002, P5). */
 class WorkflowAgentLinkingTest {
 
     @TempDir
     Path root;
 
-    InMemoryWorkflowAgentLinks links;
     WorkflowDefinitionRepository repository;
 
     static WorkflowDefinition workflow(String id, List<String> agents) {
@@ -35,27 +34,18 @@ class WorkflowAgentLinkingTest {
     void setUp() {
         var props = new WorkflowDefinitionProperties();
         props.setPath(root.toString());
-        links = new InMemoryWorkflowAgentLinks();
-        repository = new WorkflowDefinitionRepository(props, new YamlDefinitionStore(), links);
+        repository = new WorkflowDefinitionRepository(props, new YamlDefinitionStore(), new WorkflowGraphConverter(new ApprovalGateProperties()));
     }
 
     @Test
-    void agentsAreStoredInTheLinkingTableInOrderAndNotInTheYamlFile() throws Exception {
+    void agentsAreStoredInTheGraphInOrderAndProjectedOnRead() throws Exception {
         var saved = repository.save(workflow("wf-1", List.of("a2a:litellm:business-analyst", "local:triage")));
 
         assertThat(saved.agentIds()).containsExactly("a2a:litellm:business-analyst", "local:triage");
-        assertThat(links.find("wf-1")).containsExactly("a2a:litellm:business-analyst", "local:triage");
         assertThat(repository.findById("wf-1").orElseThrow().agentIds())
                 .containsExactly("a2a:litellm:business-analyst", "local:triage");
         assertThat(Files.readString(root.resolve("workflows/wf-1.yaml")))
-                .doesNotContain("business-analyst").doesNotContain("triage");
-    }
-
-    @Test
-    void deletingAWorkflowDeletesItsLinks() {
-        repository.save(workflow("wf-1", List.of("local:triage")));
-        repository.deleteById("wf-1");
-        assertThat(links.find("wf-1")).isEmpty();
+                .contains("agentIds: []").contains("local:triage");
     }
 
     @Test
