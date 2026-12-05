@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -68,6 +69,18 @@ public class WorkflowController implements WorkflowApi {
         WorkflowDefinitionDto workflow = client.getWorkflow(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
         return ResponseEntity.ok(workflow);
+    }
+
+    @Override
+    public ResponseEntity<Map<String, Object>> getGraph(String id) {
+        return ResponseEntity.ok(client.getWorkflowGraph(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Workflow or graph not found: " + id)));
+    }
+
+    @Override
+    public ResponseEntity<Map<String, Object>> putGraph(String id, Map<String, Object> graph) {
+        return ResponseEntity.ok(client.putWorkflowGraph(id, graph));
     }
 
     @Override

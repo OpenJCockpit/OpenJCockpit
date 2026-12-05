@@ -199,4 +199,35 @@ class WorkflowDefinitionRepositoryTest {
         var rawContent = Files.readString(workflowsDir.resolve(repaired.id() + ".yaml"));
         assertThat(rawContent).doesNotContain("CANCELLED");
     }
+
+    @Test
+    void preGraphYamlResavesByteForByteWithoutGraphKeys() throws Exception {
+        Files.createDirectories(workflowsDir);
+        var workflow = new WorkflowDefinition("wf-legacy", "Legacy", "Project", null, "desc",
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null);
+        store.save(workflowsDir, "wf-legacy", workflow);
+        Path file = workflowsDir.resolve("wf-legacy.yaml");
+        String before = Files.readString(file);
+
+        repository.save(repository.findById("wf-legacy").orElseThrow());
+
+        assertThat(Files.readString(file)).isEqualTo(before).doesNotContain("graph");
+    }
+
+    @Test
+    void graphAndStatusRoundTripThroughYaml() {
+        var graph = java.util.Map.<String, Object>of("schemaVersion", 2,
+                "nodes", java.util.List.of(java.util.Map.of("id", "input", "type", "input")));
+        var workflow = new WorkflowDefinition("wf-g", "Graph", "Project", null, "desc",
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null)
+                .withGraph(graph, nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+
+        repository.save(workflow);
+
+        var loaded = repository.findById("wf-g").orElseThrow();
+        assertThat(loaded.graph()).isEqualTo(graph);
+        assertThat(loaded.graphStatus()).isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+    }
 }

@@ -212,6 +212,8 @@ class AuthorizationMatrixTest {
             e(GET, "/api/workflows/{id}", VIEWER),
             e(PUT, "/api/workflows/{id}", OPERATOR),
             e(DELETE, "/api/workflows/{id}", OPERATOR),
+            e(GET, "/api/workflows/{id}/graph", VIEWER),
+            e(PUT, "/api/workflows/{id}/graph", OPERATOR),
             e(POST, "/api/workflows/{id}/start", OPERATOR),
             e(GET, "/api/workflows/{id}/decision-logs", VIEWER),
             e(GET, "/api/workflow-executions/{id}/decision-logs", VIEWER),

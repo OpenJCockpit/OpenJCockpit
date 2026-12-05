@@ -11,6 +11,7 @@ import nl.metafactory.agents.workflow.WorkflowLastExecutionService;
 import nl.metafactory.agents.workflow.WorkflowOrbValidator;
 import nl.metafactory.agents.workflow.model.WorkflowDefinition;
 import nl.metafactory.agents.workflow.model.WorkflowExportBundle;
+import nl.metafactory.agents.workflow.model.WorkflowGraphStatus;
 import nl.metafactory.agents.workflow.model.WorkflowGroup;
 import nl.metafactory.agents.workflow.model.WorkflowImportResult;
 import nl.metafactory.agents.workflow.model.WorkflowStartInput;
@@ -25,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/workflows")
@@ -57,7 +59,8 @@ public class WorkflowController {
 
     @GetMapping
     public List<WorkflowDefinition> list() {
-        return lastExecutionService.withLastExecution(repository.findAll());
+        return lastExecutionService.withLastExecution(repository.findAll()).stream()
+                .map(WorkflowController::withoutGraph).toList();
     }
 
     /** Exports all workflows and groups as a single JSON bundle. */
@@ -97,22 +100,58 @@ public class WorkflowController {
     public WorkflowDefinition get(@PathVariable String id) {
         WorkflowDefinition definition = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
-        return lastExecutionService.withLastExecution(definition);
+        return withoutGraph(lastExecutionService.withLastExecution(definition));
+    }
+
+    /** The graph document alone; 404 when the workflow does not exist or has no graph yet. */
+    @GetMapping("/{id}/graph")
+    public Map<String, Object> getGraph(@PathVariable String id) {
+        Map<String, Object> graph = findExisting(id).graph();
+        if (graph == null || graph.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow has no graph: " + id);
+        }
+        return graph;
+    }
+
+    /**
+     * Replaces the graph document. Stored as received: schema and structural validation of the
+     * document arrive with the graph validator (spec P2.2); until then only an empty body is refused.
+     */
+    @PutMapping("/{id}/graph")
+    public Map<String, Object> putGraph(@PathVariable String id, @RequestBody Map<String, Object> graph) {
+        if (graph == null || graph.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A graph document must not be empty");
+        }
+        WorkflowDefinition existing = findExisting(id);
+        WorkflowGraphStatus status = existing.graphStatus() != null
+                ? existing.graphStatus() : WorkflowGraphStatus.CONVERTED;
+        return repository.save(existing.withGraph(graph, status)).graph();
+    }
+
+    private WorkflowDefinition findExisting(String id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
+    }
+
+    /** List and single-workflow responses carry the status but never the (large) graph document. */
+    private static WorkflowDefinition withoutGraph(WorkflowDefinition definition) {
+        return definition.graph() == null ? definition : definition.withGraph(null, definition.graphStatus());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WorkflowDefinition create(@RequestBody WorkflowDefinition definition) {
         validator.validateForWrite(definition);
-        return repository.save(definition);
+        // The graph is written only through PUT /{id}/graph or an import, never through the linear body.
+        return withoutGraph(repository.save(definition.withGraph(null, null)));
     }
 
     @PutMapping("/{id}")
     public WorkflowDefinition update(@PathVariable String id, @RequestBody WorkflowDefinition definition) {
         validator.validateForWrite(definition);
-        repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
-        return repository.save(definition);
+        WorkflowDefinition existing = findExisting(id);
+        // A linear write must not wipe the stored graph: the dashboard's body carries none.
+        return withoutGraph(repository.save(definition.withGraph(existing.graph(), existing.graphStatus())));
     }
 
     /**

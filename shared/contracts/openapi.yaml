@@ -149,6 +149,8 @@ paths:
     $ref: 'paths/workflows.yaml#/workflowsImport'
   /api/workflows/{id}:
     $ref: 'paths/workflows.yaml#/workflowById'
+  /api/workflows/{id}/graph:
+    $ref: 'paths/workflows.yaml#/workflowGraph'
   /api/workflows/{id}/start:
     $ref: 'paths/workflows.yaml#/workflowStart'
   /api/workflows/{id}/decision-logs:

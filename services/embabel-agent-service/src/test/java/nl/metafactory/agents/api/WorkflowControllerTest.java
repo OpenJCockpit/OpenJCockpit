@@ -30,6 +30,8 @@ import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -107,6 +109,119 @@ class WorkflowControllerTest {
         mockMvc.perform(get("/api/workflows"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].lastExecutionStatus").value("COMPLETED"));
+    }
+
+    private static final java.util.Map<String, Object> GRAPH = java.util.Map.of("schemaVersion", 2);
+
+    private WorkflowDefinition withGraph(String id) {
+        return workflow(id).withGraph(GRAPH, nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+    }
+
+    @Test
+    void listAndGetCarryGraphStatusButNeverTheGraph() throws Exception {
+        when(repository.findAll()).thenReturn(List.of(withGraph("wf-1")));
+        when(repository.findById("wf-1")).thenReturn(Optional.of(withGraph("wf-1")));
+
+        mockMvc.perform(get("/api/workflows"))
+                .andExpect(jsonPath("$[0].graphStatus").value("CONVERTED"))
+                .andExpect(jsonPath("$[0].graph").doesNotExist());
+        mockMvc.perform(get("/api/workflows/wf-1"))
+                .andExpect(jsonPath("$.graphStatus").value("CONVERTED"))
+                .andExpect(jsonPath("$.graph").doesNotExist());
+    }
+
+    @Test
+    void exportCarriesTheGraph() throws Exception {
+        when(groupRepository.findAll()).thenReturn(List.of());
+        when(repository.findAll()).thenReturn(List.of(withGraph("wf-1")));
+
+        mockMvc.perform(get("/api/workflows/export"))
+                .andExpect(jsonPath("$.workflows[0].graph.schemaVersion").value(2));
+    }
+
+    @Test
+    void getGraphReturnsTheDocument() throws Exception {
+        when(repository.findById("wf-1")).thenReturn(Optional.of(withGraph("wf-1")));
+
+        mockMvc.perform(get("/api/workflows/wf-1/graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
+    }
+
+    @Test
+    void getGraphReturns404WhenWorkflowHasNoGraphOrDoesNotExist() throws Exception {
+        when(repository.findById("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
+        when(repository.findById("missing")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/workflows/wf-1/graph")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/workflows/missing/graph")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void putGraphStoresTheDocumentAndDefaultsStatusToConverted() throws Exception {
+        when(repository.findById("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                        .content("{\"schemaVersion\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graph()).isEqualTo(GRAPH);
+        assertThat(captor.getValue().graphStatus())
+                .isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+    }
+
+    @Test
+    void putGraphKeepsAnExistingNeedsAttentionStatus() throws Exception {
+        var existing = workflow("wf-1").withGraph(GRAPH, nl.metafactory.agents.workflow.model.WorkflowGraphStatus.NEEDS_ATTENTION);
+        when(repository.findById("wf-1")).thenReturn(Optional.of(existing));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                .content("{\"schemaVersion\":3}")).andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graphStatus())
+                .isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.NEEDS_ATTENTION);
+    }
+
+    @Test
+    void putGraphRejectsAnEmptyDocumentAndAMissingWorkflow() throws Exception {
+        when(repository.findById("missing")).thenReturn(Optional.empty());
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json").content("{}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/workflows/missing/graph").contentType("application/json")
+                .content("{\"schemaVersion\":2}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void linearUpdateKeepsTheStoredGraph() throws Exception {
+        when(repository.findById("wf-1")).thenReturn(Optional.of(withGraph("wf-1")));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(put("/api/workflows/wf-1").contentType("application/json")
+                .content(objectMapper.writeValueAsString(workflow("wf-1")))).andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graph()).isEqualTo(GRAPH);
+    }
+
+    @Test
+    void createIgnoresAGraphInTheLinearBody() throws Exception {
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(post("/api/workflows").contentType("application/json")
+                .content(objectMapper.writeValueAsString(withGraph("wf-1")))).andExpect(status().isCreated());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graph()).isNull();
     }
 
     @Test

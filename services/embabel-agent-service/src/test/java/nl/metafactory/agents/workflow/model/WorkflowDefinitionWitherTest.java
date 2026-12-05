@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,6 +26,7 @@ class WorkflowDefinitionWitherTest {
     private static final Set<String> GROUP_ID_TARGET = Set.of("groupId");
     private static final Set<String> LAST_EXECUTION_TARGETS = Set.of("lastExecutionStatus", "lastExecutionAt");
     private static final Set<String> AGENT_IDS_TARGET = Set.of("agentIds");
+    private static final Set<String> GRAPH_TARGETS = Set.of("graph", "graphStatus");
 
     private WorkflowDefinition full() {
         return new WorkflowDefinition("wf-1", "Onboarding", "Noordzee Logistics", "wg-1", "desc",
@@ -33,7 +35,8 @@ class WorkflowDefinitionWitherTest {
                 new ExecutionConfig("cust1", "https://github.com/org/repo", 300), true, "Create a branch first.",
                 "ACTIVE", "COMPLETED", Instant.parse("2026-01-01T00:00:00Z"),
                 new ApprovalGateConfig(true, "realisation"),
-                List.of(new WorkflowOrb("wf-2", WorkflowOrbMode.SEQUENTIAL, "realisation")));
+                List.of(new WorkflowOrb("wf-2", WorkflowOrbMode.SEQUENTIAL, "realisation")),
+                Map.of("schemaVersion", 2, "nodes", List.of()), WorkflowGraphStatus.CONVERTED);
     }
 
     @Test
@@ -60,6 +63,26 @@ class WorkflowDefinitionWitherTest {
     @Test
     void withAgentIdsChangesOnlyAgentIds() {
         assertOnlyChanged(full(), full().withAgentIds(List.of("impact")), AGENT_IDS_TARGET);
+    }
+
+    @Test
+    void withGraphChangesOnlyGraphAndGraphStatus() {
+        var updated = full().withGraph(Map.of("schemaVersion", 2, "nodes", List.of("n")),
+                WorkflowGraphStatus.NEEDS_ATTENTION);
+        assertOnlyChanged(full(), updated, GRAPH_TARGETS);
+    }
+
+    @Test
+    void withGraphAcceptsNulls() {
+        assertOnlyChanged(full(), full().withGraph(null, null), GRAPH_TARGETS);
+    }
+
+    @Test
+    void preGraphConstructorLeavesGraphAndStatusAbsent() {
+        var legacy = new WorkflowDefinition("wf-1", "n", "p", null, "d", List.of(), List.of(), List.of(), List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null);
+        assertThat(legacy.graph()).isNull();
+        assertThat(legacy.graphStatus()).isNull();
     }
 
     /**

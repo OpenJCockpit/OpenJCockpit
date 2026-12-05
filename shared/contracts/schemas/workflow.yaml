@@ -272,6 +272,26 @@ WorkflowDefinitionDto:
     lastExecutionAt:
       type: string
       format: date-time
+    graphStatus:
+      $ref: '#/WorkflowGraphStatus'
+    graph:
+      $ref: '#/WorkflowGraphDto'
+
+WorkflowGraphStatus:
+  type: string
+  description: >-
+    Whether the workflow's linear fields were converted into a graph. NEEDS_ATTENTION keeps the
+    legacy fields and means the conversion produced warnings that need a person to look at.
+  enum: [CONVERTED, NEEDS_ATTENTION]
+
+WorkflowGraphDto:
+  type: object
+  additionalProperties: true
+  description: >-
+    The workflow as a node-and-edge document, in the workflow designer's JSON format
+    (libs/workflow-designer-core, workflow.schema.json). Opaque to this API: the shape is defined and
+    validated by that schema. Absent from list and single-workflow responses (use
+    GET /api/workflows/{id}/graph); present in export and import bundles.
 
 # ---------------------------------------------------------------------------
 # workflow-approval-gate delivery, batch B2. See approval-gate.yaml for the

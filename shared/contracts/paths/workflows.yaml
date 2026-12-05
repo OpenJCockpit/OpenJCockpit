@@ -154,6 +154,64 @@ workflowById:
       '204':
         description: Workflow deleted
 
+workflowGraph:
+  get:
+    tags:
+      - Workflow
+    operationId: getGraph
+    summary: Get a workflow's graph document
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    responses:
+      '200':
+        description: The graph document
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/workflow.yaml#/WorkflowGraphDto'
+      '404':
+        description: The workflow does not exist or has no graph yet
+  put:
+    tags:
+      - Workflow
+    operationId: putGraph
+    summary: Replace a workflow's graph document
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/workflow.yaml#/WorkflowGraphDto'
+    responses:
+      '200':
+        description: The stored graph document
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/workflow.yaml#/WorkflowGraphDto'
+      '400':
+        description: The graph document is empty or invalid
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: Workflow not found
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
 workflowStart:
   post:
     tags:

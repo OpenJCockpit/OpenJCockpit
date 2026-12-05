@@ -28,6 +28,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -106,6 +107,32 @@ class WorkflowControllerTest {
         mockMvc.perform(get("/api/workflows/wf-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Onboarding"));
+    }
+
+    @Test
+    void getGraphRelaysTheDocument() throws Exception {
+        when(client.getWorkflowGraph("wf-1")).thenReturn(Optional.of(java.util.Map.of("schemaVersion", 2)));
+
+        mockMvc.perform(get("/api/workflows/wf-1/graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
+    }
+
+    @Test
+    void getGraphReturns404WhenMissing() throws Exception {
+        when(client.getWorkflowGraph("missing")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/workflows/missing/graph")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void putGraphRelaysTheDocument() throws Exception {
+        when(client.putWorkflowGraph(eq("wf-1"), any())).thenReturn(java.util.Map.of("schemaVersion", 2));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                        .content("{\"schemaVersion\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
     }
 
     @Test

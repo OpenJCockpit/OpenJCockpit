@@ -5,6 +5,7 @@ import nl.metafactory.agents.approval.model.ApprovalGateConfig;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 public record WorkflowDefinition(
         String id,
@@ -33,8 +34,30 @@ public record WorkflowDefinition(
         // a "workflowOrbs: null" line that does not exist today, breaking byte-identical re-save
         // (AC-48) invisibly. Absence and an empty list are intentionally indistinguishable on
         // disk, which is correct: an empty orb list and no orb list mean the same thing.
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkflowOrb> workflowOrbs
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WorkflowOrb> workflowOrbs,
+        // ADR 002 / workflow-graph-backend-spec P1.2: the workflow as a node-and-edge document, kept as
+        // an opaque map because the designer's JSON Schema, not this record, defines its shape. Both
+        // graph components are new optional last components and need @JsonInclude(NON_EMPTY) for the
+        // same reason as workflowOrbs: a pre-graph YAML file must re-save byte for byte, with no
+        // "graph: null" or "graphStatus: null" line added.
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) Map<String, Object> graph,
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) WorkflowGraphStatus graphStatus
 ) {
+
+    /**
+     * Pre-graph shape: the 18 components that existed before {@code graph} and {@code graphStatus}.
+     * Kept so callers that build a linear definition need no graph arguments; both default to absent.
+     */
+    public WorkflowDefinition(String id, String name, String projectName, String groupId, String description,
+                              List<String> agentIds, List<String> subagentNames, List<String> skillNames,
+                              List<McpToolRef> mcpTools, TriggerConfig trigger, ExecutionConfig execution,
+                              boolean promptRequired, String promptInstructions, String status,
+                              String lastExecutionStatus, Instant lastExecutionAt,
+                              ApprovalGateConfig approvalGate, List<WorkflowOrb> workflowOrbs) {
+        this(id, name, projectName, groupId, description, agentIds, subagentNames, skillNames, mcpTools,
+                trigger, execution, promptRequired, promptInstructions, status, lastExecutionStatus,
+                lastExecutionAt, approvalGate, workflowOrbs, null, null);
+    }
 
     /**
      * The three witherts below are the ADR-007 fix for risk 13: the record's fields were
@@ -48,22 +71,28 @@ public record WorkflowDefinition(
     public WorkflowDefinition withId(String newId) {
         return new WorkflowDefinition(newId, name, projectName, groupId, description, agentIds, subagentNames,
                 skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
-                lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs);
+                lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs, graph, graphStatus);
     }
 
     public WorkflowDefinition withGroupId(String newGroupId) {
         return new WorkflowDefinition(id, name, projectName, newGroupId, description, agentIds, subagentNames,
                 skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
-                lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs);
+                lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs, graph, graphStatus);
     }
 
     public WorkflowDefinition withLastExecution(String newLastExecutionStatus, Instant newLastExecutionAt) {
         return new WorkflowDefinition(id, name, projectName, groupId, description, agentIds, subagentNames,
                 skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
-                newLastExecutionStatus, newLastExecutionAt, approvalGate, workflowOrbs);
+                newLastExecutionStatus, newLastExecutionAt, approvalGate, workflowOrbs, graph, graphStatus);
     }
 
     public WorkflowDefinition withAgentIds(List<String> newAgentIds) {
-        return new WorkflowDefinition(id, name, projectName, groupId, description, newAgentIds, subagentNames, skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status, lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs);
+        return new WorkflowDefinition(id, name, projectName, groupId, description, newAgentIds, subagentNames, skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status, lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs, graph, graphStatus);
+    }
+
+    public WorkflowDefinition withGraph(Map<String, Object> newGraph, WorkflowGraphStatus newGraphStatus) {
+        return new WorkflowDefinition(id, name, projectName, groupId, description, agentIds, subagentNames,
+                skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
+                lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs, newGraph, newGraphStatus);
     }
 }

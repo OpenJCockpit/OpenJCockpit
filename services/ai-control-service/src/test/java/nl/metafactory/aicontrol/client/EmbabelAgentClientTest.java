@@ -169,6 +169,36 @@ class EmbabelAgentClientTest {
     }
 
     @Test
+    void getWorkflowGraphReturnsTheDocumentOrEmptyOn404() {
+        server.enqueue(new MockResponse().setBody("{\"schemaVersion\":2}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(404));
+
+        assertThat(client.getWorkflowGraph("wf-1")).hasValueSatisfying(g -> assertThat(g).containsEntry("schemaVersion", 2));
+        assertThat(client.getWorkflowGraph("missing")).isEmpty();
+    }
+
+    @Test
+    void putWorkflowGraphSendsTheDocumentAndMapsErrors() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"schemaVersion\":2}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(400)
+                .setBody(springBootErrorBody(400, "Bad Request", "A graph document must not be empty",
+                        "/api/workflows/wf-1/graph"))
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(404));
+
+        assertThat(client.putWorkflowGraph("wf-1", java.util.Map.of("schemaVersion", 2))).containsEntry("schemaVersion", 2);
+        assertThat(server.takeRequest().getBody().readUtf8()).isEqualTo("{\"schemaVersion\":2}");
+        assertThatThrownBy(() -> client.putWorkflowGraph("wf-1", java.util.Map.of()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(400));
+        assertThatThrownBy(() -> client.putWorkflowGraph("missing", java.util.Map.of("a", 1)))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+    }
+
+    @Test
     void getWorkflowReturnsEmptyOn404() {
         server.enqueue(new MockResponse().setResponseCode(404));
 
