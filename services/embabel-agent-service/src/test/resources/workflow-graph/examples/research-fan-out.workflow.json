@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_fanout",
+  "name": "Research fan-out and join",
+  "description": "Two LLM nodes run in parallel on the same topic, and a join-all node waits for both before synthesizing.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "topic",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pros",
+      "type": "llm",
+      "label": "Arguments for",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "List the strongest arguments in favour of: {{input1.topic}}",
+        "maxTokens": 400
+      }
+    },
+    {
+      "id": "cons",
+      "type": "llm",
+      "label": "Arguments against",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "List the strongest arguments against: {{input1.topic}}",
+        "maxTokens": 400
+      }
+    },
+    {
+      "id": "synth",
+      "type": "llm",
+      "label": "Synthesize",
+      "join": "all",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "systemPrompt": "You are a balanced analyst.",
+        "prompt": "Write a balanced brief.\n\nFor:\n{{pros.text}}\n\nAgainst:\n{{cons.text}}",
+        "temperature": 0.3,
+        "maxTokens": 600
+      }
+    },
+    {
+      "id": "out1",
+      "type": "output",
+      "config": {
+        "value": "{{synth.text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "pros"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "cons"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "pros"
+      },
+      "target": {
+        "node": "synth"
+      }
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "cons"
+      },
+      "target": {
+        "node": "synth"
+      }
+    },
+    {
+      "id": "e5",
+      "source": {
+        "node": "synth"
+      },
+      "target": {
+        "node": "out1"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 100
+      },
+      "pros": {
+        "x": 280,
+        "y": 0
+      },
+      "cons": {
+        "x": 280,
+        "y": 200
+      },
+      "synth": {
+        "x": 600,
+        "y": 100
+      },
+      "out1": {
+        "x": 880,
+        "y": 100
+      }
+    }
+  }
+}

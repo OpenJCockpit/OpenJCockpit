@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_refine",
+  "name": "Draft and refine loop",
+  "description": "A writer and a critic loop until the critic scores the draft 8 or higher. maxIterations bounds the loop.",
+  "settings": {
+    "maxIterations": 5
+  },
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "brief",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "writer",
+      "type": "llm",
+      "label": "Writer",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "Write a short piece for this brief:\n{{input1.brief}}\n\nIf a previous critique exists, address it: {{critic.feedback}}",
+        "temperature": 0.7,
+        "maxTokens": 500
+      }
+    },
+    {
+      "id": "critic",
+      "type": "llm",
+      "label": "Critic",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "Score this draft from 1 to 10 against the brief and give one paragraph of feedback.\n\nBrief: {{input1.brief}}\n\nDraft:\n{{writer.text}}",
+        "temperature": 0,
+        "maxTokens": 300,
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "feedback": {
+              "type": "string"
+            }
+          },
+          "required": ["score", "feedback"]
+        }
+      }
+    },
+    {
+      "id": "gate",
+      "type": "condition",
+      "label": "Good enough?",
+      "config": {
+        "branches": [
+          {
+            "id": "good",
+            "when": "{{critic.score}} >= 8"
+          },
+          {
+            "id": "else",
+            "else": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "out1",
+      "type": "output",
+      "config": {
+        "value": "{{writer.text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "writer"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "writer"
+      },
+      "target": {
+        "node": "critic"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "critic"
+      },
+      "target": {
+        "node": "gate"
+      }
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "gate",
+        "port": "good"
+      },
+      "target": {
+        "node": "out1"
+      },
+      "label": "good"
+    },
+    {
+      "id": "e5",
+      "source": {
+        "node": "gate",
+        "port": "else"
+      },
+      "target": {
+        "node": "writer"
+      },
+      "label": "revise"
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 100
+      },
+      "writer": {
+        "x": 240,
+        "y": 100
+      },
+      "critic": {
+        "x": 540,
+        "y": 100
+      },
+      "gate": {
+        "x": 840,
+        "y": 100
+      },
+      "out1": {
+        "x": 1120,
+        "y": 0
+      }
+    }
+  }
+}

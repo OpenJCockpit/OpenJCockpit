@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_summarize",
+  "name": "Summarize and translate",
+  "description": "A straight line: summarize a text, then translate the summary.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "text",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "language",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "summarize",
+      "type": "llm",
+      "label": "Summarize",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "systemPrompt": "You write tight, neutral summaries.",
+        "prompt": "Summarize in three sentences:\n\n{{input1.text}}",
+        "temperature": 0.2,
+        "maxTokens": 300
+      }
+    },
+    {
+      "id": "translate",
+      "type": "llm",
+      "label": "Translate",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "Translate into {{input1.language}}:\n\n{{summarize.text}}",
+        "temperature": 0,
+        "maxTokens": 400
+      }
+    },
+    {
+      "id": "out1",
+      "type": "output",
+      "config": {
+        "value": {
+          "summary": "{{summarize.text}}",
+          "translation": "{{translate.text}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "summarize"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "summarize"
+      },
+      "target": {
+        "node": "translate"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "translate"
+      },
+      "target": {
+        "node": "out1"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 0
+      },
+      "summarize": {
+        "x": 240,
+        "y": 0
+      },
+      "translate": {
+        "x": 520,
+        "y": 0
+      },
+      "out1": {
+        "x": 800,
+        "y": 0
+      }
+    }
+  }
+}

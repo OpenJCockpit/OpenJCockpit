@@ -6,7 +6,10 @@ import nl.metafactory.agents.security.SpecQueueOnBehalfOf;
 import nl.metafactory.agents.workflow.WorkflowDefinitionRepository;
 import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
+import nl.metafactory.agents.workflow.WorkflowGraphConverter;
+import nl.metafactory.agents.workflow.WorkflowGraphValidator;
 import nl.metafactory.agents.workflow.WorkflowGroupRepository;
+import nl.metafactory.agents.workflow.model.WorkflowGraphConversionReport;
 import nl.metafactory.agents.workflow.WorkflowLastExecutionService;
 import nl.metafactory.agents.workflow.WorkflowOrbValidator;
 import nl.metafactory.agents.workflow.model.WorkflowDefinition;
@@ -41,13 +44,19 @@ public class WorkflowController {
     private final WorkflowDefinitionValidator validator;
     private final WorkflowOrbValidator orbValidator;
     private final WorkflowLastExecutionService lastExecutionService;
+    private final WorkflowGraphValidator graphValidator;
+    private final WorkflowGraphConverter graphConverter;
 
     public WorkflowController(WorkflowDefinitionRepository repository, WorkflowGroupRepository groupRepository,
                                WorkflowExecutionService executionService,
                                PolicyDecisionLogExportService decisionLogExportService,
                                WorkflowDefinitionValidator validator,
                                WorkflowOrbValidator orbValidator,
-                               WorkflowLastExecutionService lastExecutionService) {
+                               WorkflowLastExecutionService lastExecutionService,
+                               WorkflowGraphValidator graphValidator,
+                               WorkflowGraphConverter graphConverter) {
+        this.graphValidator = graphValidator;
+        this.graphConverter = graphConverter;
         this.repository = repository;
         this.groupRepository = groupRepository;
         this.executionService = executionService;
@@ -87,6 +96,8 @@ public class WorkflowController {
         List<WorkflowGroup> groups = bundle.groups() != null ? bundle.groups() : List.of();
         List<WorkflowDefinition> workflows = bundle.workflows() != null ? bundle.workflows() : List.of();
         workflows.forEach(validator::validateStructuralRulesForImport);
+        // Bundles that carry a graph are validated; bundles without one are converted when saved.
+        workflows.stream().filter(WorkflowGraphConverter::hasGraph).forEach(w -> graphValidator.requireValid(w.graph()));
         groups.forEach(groupRepository::save);
         workflows.forEach(repository::save);
         List<String> violations = new ArrayList<>();
@@ -114,18 +125,40 @@ public class WorkflowController {
     }
 
     /**
-     * Replaces the graph document. Stored as received: schema and structural validation of the
-     * document arrive with the graph validator (spec P2.2); until then only an empty body is refused.
+     * Replaces the graph document after schema and structural validation (spec section 6).
      */
     @PutMapping("/{id}/graph")
     public Map<String, Object> putGraph(@PathVariable String id, @RequestBody Map<String, Object> graph) {
         if (graph == null || graph.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A graph document must not be empty");
         }
+        graphValidator.requireValid(graph);
         WorkflowDefinition existing = findExisting(id);
         WorkflowGraphStatus status = existing.graphStatus() != null
                 ? existing.graphStatus() : WorkflowGraphStatus.CONVERTED;
         return repository.save(existing.withGraph(graph, status)).graph();
+    }
+
+    /**
+     * Admin conversion report (spec section 5, step 2). With {@code dryRun=true} (the default)
+     * nothing is written; otherwise every workflow without a graph is converted and saved.
+     */
+    @PostMapping("/convert-to-graph")
+    public List<WorkflowGraphConversionReport> convertToGraph(@RequestParam(defaultValue = "true") boolean dryRun) {
+        List<WorkflowGraphConversionReport> report = new ArrayList<>();
+        for (WorkflowDefinition definition : repository.findAll()) {
+            if (WorkflowGraphConverter.hasGraph(definition)) {
+                report.add(new WorkflowGraphConversionReport(definition.id(), "ALREADY_CONVERTED",
+                        definition.graphStatus(), List.of()));
+                continue;
+            }
+            var result = graphConverter.fromLinear(definition);
+            if (!dryRun) {
+                repository.save(definition.withGraph(result.graph(), result.status()));
+            }
+            report.add(new WorkflowGraphConversionReport(definition.id(), "CONVERTED", result.status(), result.warnings()));
+        }
+        return report;
     }
 
     private WorkflowDefinition findExisting(String id) {
@@ -150,8 +183,14 @@ public class WorkflowController {
     public WorkflowDefinition update(@PathVariable String id, @RequestBody WorkflowDefinition definition) {
         validator.validateForWrite(definition);
         WorkflowDefinition existing = findExisting(id);
-        // A linear write must not wipe the stored graph: the dashboard's body carries none.
-        return withoutGraph(repository.save(definition.withGraph(existing.graph(), existing.graphStatus())));
+        // A linear write must not wipe the stored graph: the dashboard's body carries none. While the graph
+        // is still the plain conversion of the old linear fields, it is regenerated from the new ones so the
+        // two never diverge; a graph that was edited as a graph is kept (spec risk R1, enforced in P3.3).
+        boolean pureConversion = existing.graph() != null
+                && existing.graph().equals(graphConverter.fromLinear(existing).graph());
+        return withoutGraph(repository.save(pureConversion
+                ? definition.withGraph(null, null)
+                : definition.withGraph(existing.graph(), existing.graphStatus())));
     }
 
     /**

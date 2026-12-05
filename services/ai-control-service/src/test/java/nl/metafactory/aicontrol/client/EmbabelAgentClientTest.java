@@ -199,6 +199,17 @@ class EmbabelAgentClientTest {
     }
 
     @Test
+    void convertWorkflowsToGraphPassesDryRunAndReadsTheReport() throws Exception {
+        server.enqueue(new MockResponse().setBody("[{\"workflowId\":\"wf-1\",\"outcome\":\"CONVERTED\",\"graphStatus\":\"CONVERTED\",\"warnings\":[]}]")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+
+        var report = client.convertWorkflowsToGraph(false);
+
+        assertThat(report).singleElement().satisfies(r -> assertThat(r.workflowId()).isEqualTo("wf-1"));
+        assertThat(server.takeRequest().getPath()).isEqualTo("/api/workflows/convert-to-graph?dryRun=false");
+    }
+
+    @Test
     void getWorkflowReturnsEmptyOn404() {
         server.enqueue(new MockResponse().setResponseCode(404));
 

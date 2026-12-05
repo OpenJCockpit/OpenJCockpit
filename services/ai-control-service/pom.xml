@@ -307,6 +307,7 @@
                                 <importMapping>SkillCatalogSourceStatusDto=nl.metafactory.aicontrol.model.SkillCatalogSourceStatusDto</importMapping>
                                 <importMapping>ApprovalGateConfigDto=nl.metafactory.aicontrol.client.ApprovalGateConfigDto</importMapping>
                                 <importMapping>WorkflowGraphStatus=nl.metafactory.aicontrol.client.WorkflowGraphStatus</importMapping>
+                                <importMapping>WorkflowGraphConversionReportDto=nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto</importMapping>
                                 <importMapping>WorkflowOrbDto=nl.metafactory.aicontrol.client.WorkflowOrbDto</importMapping>
                                 <importMapping>WorkflowOrbMode=nl.metafactory.aicontrol.client.WorkflowOrbMode</importMapping>
                                 <importMapping>ApprovalStageOutcome=nl.metafactory.aicontrol.client.ApprovalStageOutcome</importMapping>
@@ -445,6 +446,7 @@
                                 <schemaMapping>SkillCatalogSourceStatusDto=nl.metafactory.aicontrol.model.SkillCatalogSourceStatusDto</schemaMapping>
                                 <schemaMapping>ApprovalGateConfigDto=nl.metafactory.aicontrol.client.ApprovalGateConfigDto</schemaMapping>
                                 <schemaMapping>WorkflowGraphStatus=nl.metafactory.aicontrol.client.WorkflowGraphStatus</schemaMapping>
+                                <schemaMapping>WorkflowGraphConversionReportDto=nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto</schemaMapping>
                                 <schemaMapping>WorkflowOrbDto=nl.metafactory.aicontrol.client.WorkflowOrbDto</schemaMapping>
                                 <schemaMapping>WorkflowOrbMode=nl.metafactory.aicontrol.client.WorkflowOrbMode</schemaMapping>
                                 <schemaMapping>ApprovalStageOutcome=nl.metafactory.aicontrol.client.ApprovalStageOutcome</schemaMapping>

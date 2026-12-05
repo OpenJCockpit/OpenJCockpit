@@ -209,6 +209,7 @@ class AuthorizationMatrixTest {
             e(POST, "/api/workflows", OPERATOR),
             e(GET, "/api/workflows/export", VIEWER),
             e(POST, "/api/workflows/import", OPERATOR),
+            e(POST, "/api/workflows/convert-to-graph", ADMIN),
             e(GET, "/api/workflows/{id}", VIEWER),
             e(PUT, "/api/workflows/{id}", OPERATOR),
             e(DELETE, "/api/workflows/{id}", OPERATOR),

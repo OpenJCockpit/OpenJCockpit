@@ -194,7 +194,7 @@ class WorkflowStartupSeedOnlyIntegrationTest {
     void theOnlyStartupRunnersAreTheImporterAndTheSpecInitializerInThatOrder() {
         String[] runnerBeanNames = context.getBeanNamesForType(ApplicationRunner.class);
         assertThat(runnerBeanNames).containsExactlyInAnyOrder("defaultWorkflowImporter", "specWorkflowInitializer", "agentRunReconciliationService",
-                "parkedRunRehydrator");
+                "parkedRunRehydrator", "workflowGraphMigrationRunner");
 
         List<ApplicationRunner> orderedRunners = context.getBeanProvider(ApplicationRunner.class).orderedStream().toList();
         assertThat(orderedRunners).isNotEmpty();

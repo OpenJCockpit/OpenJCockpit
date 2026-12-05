@@ -88,6 +88,32 @@ workflowsImport:
             schema:
               $ref: '../schemas/common.yaml#/ApiErrorResponse'
 
+workflowsConvertToGraph:
+  post:
+    tags:
+      - Workflow
+    operationId: convertToGraph
+    summary: Convert every linear workflow to a graph (admin; dry run by default)
+    description: >-
+      Converts each workflow that has no graph with the same converter the lazy read and the migration
+      use. With dryRun=true (the default) nothing is written and the report shows what would happen.
+    parameters:
+      - name: dryRun
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+    responses:
+      '200':
+        description: One report line per workflow
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/workflow.yaml#/WorkflowGraphConversionReportDto'
+
 workflowById:
   get:
     tags:

@@ -147,6 +147,8 @@ paths:
     $ref: 'paths/workflows.yaml#/workflowsExport'
   /api/workflows/import:
     $ref: 'paths/workflows.yaml#/workflowsImport'
+  /api/workflows/convert-to-graph:
+    $ref: 'paths/workflows.yaml#/workflowsConvertToGraph'
   /api/workflows/{id}:
     $ref: 'paths/workflows.yaml#/workflowById'
   /api/workflows/{id}/graph:

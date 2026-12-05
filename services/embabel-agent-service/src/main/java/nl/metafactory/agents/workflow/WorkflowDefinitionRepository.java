@@ -2,6 +2,7 @@ package nl.metafactory.agents.workflow;
 
 import nl.metafactory.agents.config.WorkflowDefinitionProperties;
 import nl.metafactory.agents.workflow.model.WorkflowDefinition;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import nl.metafactory.agents.workflow.agents.WorkflowAgentLinks;
@@ -17,23 +18,55 @@ public class WorkflowDefinitionRepository {
     private final Path dir;
     private final YamlDefinitionStore store;
     private final WorkflowAgentLinks agentLinks;
+    private final WorkflowGraphConverter graphConverter;
 
+    /** Without a converter nothing is converted on read: the pre-graph behaviour, kept for plain callers. */
     public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
                                         WorkflowAgentLinks agentLinks) {
+        this(properties, store, agentLinks, null);
+    }
+
+    @Autowired
+    public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
+                                        WorkflowAgentLinks agentLinks, WorkflowGraphConverter graphConverter) {
         this.dir = Path.of(properties.getPath(), "workflows");
         this.store = store;
         this.agentLinks = agentLinks;
+        this.graphConverter = graphConverter;
     }
 
     public List<WorkflowDefinition> findAll() {
         return store.listWithKeys(dir, WorkflowDefinition.class).stream()
-                .map(entry -> ensureId(entry.getKey(), withLinkedAgents(entry.getKey(), entry.getValue())))
+                .map(entry -> withGraph(ensureId(entry.getKey(), withLinkedAgents(entry.getKey(), entry.getValue()))))
                 .toList();
+    }
+
+    /** Like {@link #findAll()} but never converts or writes: for the migration dry-run and its report. */
+    public List<WorkflowDefinition> findAllWithoutConversion() {
+        return store.listWithKeys(dir, WorkflowDefinition.class).stream()
+                .map(entry -> withLinkedAgents(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    /** The folder holding the definition files; the migration backs it up before writing. */
+    public Path definitionsDirectory() {
+        return dir;
     }
 
     public Optional<WorkflowDefinition> findById(String id) {
         return store.find(dir, id, WorkflowDefinition.class)
-                .map(definition -> ensureId(id, withLinkedAgents(id, definition)));
+                .map(definition -> withGraph(ensureId(id, withLinkedAgents(id, definition))));
+    }
+
+    /**
+     * Lazy conversion (backend spec section 5, step 1), deliberately in memory only: a reader never
+     * sees a workflow without a graph, but a read never writes. Persisting here would rewrite every
+     * file at the first boot, before the migration's dry-run and backup, and would make the "point of
+     * no return" implicit. The graph reaches disk on the next write ({@link #save}) or the migration.
+     * A failed conversion only sets {@code NEEDS_ATTENTION}; it never blocks a read.
+     */
+    private WorkflowDefinition withGraph(WorkflowDefinition definition) {
+        return graphConverter == null ? definition : graphConverter.convert(definition);
     }
 
     /**
@@ -48,7 +81,9 @@ public class WorkflowDefinitionRepository {
 
     public WorkflowDefinition save(WorkflowDefinition definition) {
         WorkflowDefinition withId = hasId(definition) ? definition : withGeneratedId(definition);
-        return persist(withId);
+        // New and imported workflows (and the seed bundle) get their graph here, so a fresh install
+        // never holds linear-only workflows (spec section 5, steps 3 and 4).
+        return persist(graphConverter == null ? withId : graphConverter.convert(withId));
     }
 
     public boolean deleteById(String id) {

@@ -284,6 +284,24 @@ WorkflowGraphStatus:
     legacy fields and means the conversion produced warnings that need a person to look at.
   enum: [CONVERTED, NEEDS_ATTENTION]
 
+WorkflowGraphConversionReportDto:
+  type: object
+  required:
+    - workflowId
+    - outcome
+  properties:
+    workflowId:
+      type: string
+    outcome:
+      type: string
+      enum: [CONVERTED, ALREADY_CONVERTED]
+    graphStatus:
+      $ref: '#/WorkflowGraphStatus'
+    warnings:
+      type: array
+      items:
+        type: string
+
 WorkflowGraphDto:
   type: object
   additionalProperties: true

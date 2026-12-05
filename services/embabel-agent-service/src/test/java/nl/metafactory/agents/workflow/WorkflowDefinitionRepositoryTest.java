@@ -17,6 +17,7 @@ class WorkflowDefinitionRepositoryTest {
     private YamlDefinitionStore store;
     private Path workflowsDir;
     private WorkflowDefinitionRepository repository;
+    private nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks links;
 
     @BeforeEach
     void setUp(@TempDir Path tempDir) {
@@ -24,7 +25,8 @@ class WorkflowDefinitionRepositoryTest {
         properties.setPath(tempDir.toString());
         store = new YamlDefinitionStore();
         workflowsDir = tempDir.resolve("workflows");
-        repository = new WorkflowDefinitionRepository(properties, store, new nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks());
+        links = new nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks();
+        repository = new WorkflowDefinitionRepository(properties, store, links);
     }
 
     @Test
@@ -229,5 +231,39 @@ class WorkflowDefinitionRepositoryTest {
         var loaded = repository.findById("wf-g").orElseThrow();
         assertThat(loaded.graph()).isEqualTo(graph);
         assertThat(loaded.graphStatus()).isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+    }
+
+    @Test
+    void readingConvertsInMemoryAndSavingPersistsTheGraph() throws java.io.IOException {
+        var legacy = new WorkflowDefinition("wf-1", "Onboarding", null, "wg-1", null, java.util.List.of("local:a"),
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), null, null, false, null, "ACTIVE", null, null, null, null);
+        repository.save(legacy);
+        assertThat(repository.findAllWithoutConversion()).allMatch(w -> w.graph() == null);
+        assertThat(repository.findById("wf-1")).get().satisfies(w -> assertThat(w.graph()).isNull());
+        assertThat(repository.definitionsDirectory()).isEqualTo(workflowsDir);
+
+        var converting = new WorkflowDefinitionRepository(properties(), store, links,
+                new WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties()));
+        byte[] before = java.nio.file.Files.readAllBytes(workflowsDir.resolve("wf-1.yaml"));
+
+        // A read hands out a graph but writes nothing, so the file stays byte for byte as it was.
+        assertThat(converting.findById("wf-1")).get().satisfies(w -> {
+            assertThat(w.graph()).containsKey("nodes");
+            assertThat(w.graphStatus()).isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+            assertThat(w.agentIds()).containsExactly("local:a");
+        });
+        assertThat(converting.findAll()).allMatch(w -> w.graph() != null);
+        assertThat(java.nio.file.Files.readAllBytes(workflowsDir.resolve("wf-1.yaml"))).isEqualTo(before);
+
+        // A save does persist it, so new and imported workflows are stored with a graph.
+        converting.save(legacy.withId("wf-2"));
+        assertThat(repository.findAllWithoutConversion()).filteredOn(w -> w.id().equals("wf-2"))
+                .singleElement().satisfies(w -> assertThat(w.graph()).containsKey("nodes"));
+    }
+
+    private WorkflowDefinitionProperties properties() {
+        var properties = new WorkflowDefinitionProperties();
+        properties.setPath(workflowsDir.getParent().toString());
+        return properties;
     }
 }

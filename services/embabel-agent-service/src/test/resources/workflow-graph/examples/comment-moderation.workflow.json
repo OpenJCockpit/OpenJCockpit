@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_moderation",
+  "name": "Comment moderation",
+  "description": "Branching on a classifier: safe comments are approved, toxic ones rejected, unsure ones go to review with a note.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "comment",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "jev1",
+      "type": "jev",
+      "label": "Classify",
+      "config": {
+        "model": "jev-latest",
+        "state": "{{input1.comment}}",
+        "questions": [
+          {
+            "id": "tone",
+            "type": "choice",
+            "instructions": "Is this comment safe to publish?",
+            "criteria": {
+              "options": [
+                {
+                  "id": "safe",
+                  "label": "Safe"
+                },
+                {
+                  "id": "toxic",
+                  "label": "Toxic"
+                },
+                {
+                  "id": "unsure",
+                  "label": "Unsure"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "note",
+      "type": "llm",
+      "label": "Reviewer note",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "prompt": "Explain in one sentence why a moderator should look at this comment:\n\n{{input1.comment}}",
+        "maxTokens": 120
+      }
+    },
+    {
+      "id": "approve",
+      "type": "output",
+      "config": {
+        "value": "approved"
+      }
+    },
+    {
+      "id": "reject",
+      "type": "output",
+      "config": {
+        "value": "rejected"
+      }
+    },
+    {
+      "id": "review",
+      "type": "output",
+      "config": {
+        "value": {
+          "status": "needs review",
+          "note": "{{note.text}}"
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "jev1"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "jev1",
+        "port": "tone.safe"
+      },
+      "target": {
+        "node": "approve"
+      },
+      "label": "safe"
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "jev1",
+        "port": "tone.toxic"
+      },
+      "target": {
+        "node": "reject"
+      },
+      "label": "toxic"
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "jev1",
+        "port": "tone.unsure"
+      },
+      "target": {
+        "node": "note"
+      },
+      "label": "unsure"
+    },
+    {
+      "id": "e5",
+      "source": {
+        "node": "note"
+      },
+      "target": {
+        "node": "review"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 125
+      },
+      "jev1": {
+        "x": 240,
+        "y": 125
+      },
+      "approve": {
+        "x": 600,
+        "y": 0
+      },
+      "reject": {
+        "x": 600,
+        "y": 125
+      },
+      "note": {
+        "x": 600,
+        "y": 250
+      },
+      "review": {
+        "x": 880,
+        "y": 250
+      }
+    }
+  }
+}

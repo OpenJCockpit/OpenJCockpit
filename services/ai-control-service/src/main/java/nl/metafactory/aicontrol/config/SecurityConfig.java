@@ -110,6 +110,8 @@ public class SecurityConfig {
                 .requestMatchers(DELETE, integrationConfigs()).hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/projects/*/spec-queue/settings").hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/opa-config").hasRole(ADMIN)
+                // Rewrites every stored workflow when dryRun=false.
+                .requestMatchers(POST, "/api/workflows/convert-to-graph").hasRole(ADMIN)
                 .requestMatchers(POST, "/api/skills-marketplaces", "/api/a2a-services").hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN)
                 .requestMatchers(DELETE, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN);

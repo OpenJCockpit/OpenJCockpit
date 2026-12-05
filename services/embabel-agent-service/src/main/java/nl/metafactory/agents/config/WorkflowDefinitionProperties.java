@@ -12,6 +12,14 @@ public class WorkflowDefinitionProperties {
     /** Import the default workflow bundle (spec init/create/implement) at startup. */
     private boolean seedDefaults = true;
 
+    /**
+     * Opt-in graph migration (backend spec section 5): {@code off} (default), {@code dry-run} or
+     * {@code apply}. See {@code WorkflowGraphMigrationRunner}.
+     */
+    private String graphMigration = "off";
+
+    public String getGraphMigration() { return graphMigration; }
+    public void setGraphMigration(String graphMigration) { this.graphMigration = graphMigration; }
     public String getPath() { return path; }
     public void setPath(String path) { this.path = path; }
     public boolean isSeedDefaults() { return seedDefaults; }

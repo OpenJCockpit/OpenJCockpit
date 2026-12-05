@@ -3,6 +3,7 @@ package nl.metafactory.aicontrol.api;
 import nl.metafactory.aicontrol.client.EmbabelAgentClient;
 import nl.metafactory.common.policy.PolicyDecisionAuditEntry;
 import nl.metafactory.aicontrol.client.WorkflowDefinitionDto;
+import nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto;
 import nl.metafactory.aicontrol.client.WorkflowExportBundleDto;
 import nl.metafactory.aicontrol.client.WorkflowImportResultDto;
 import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
@@ -62,6 +63,11 @@ public class WorkflowController implements WorkflowApi {
     @Override
     public ResponseEntity<WorkflowImportResultDto> importBundle(WorkflowExportBundleDto bundle) {
         return ResponseEntity.ok(client.importWorkflows(bundle));
+    }
+
+    @Override
+    public ResponseEntity<List<WorkflowGraphConversionReportDto>> convertToGraph(Boolean dryRun) {
+        return ResponseEntity.ok(client.convertWorkflowsToGraph(dryRun == null || dryRun));
     }
 
     @Override

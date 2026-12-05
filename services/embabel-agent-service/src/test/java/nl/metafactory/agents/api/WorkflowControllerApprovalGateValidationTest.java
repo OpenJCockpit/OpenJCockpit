@@ -43,6 +43,8 @@ class WorkflowControllerApprovalGateValidationTest {
     @MockitoBean nl.metafactory.agents.workflow.agents.AgentReferenceCheck agentReferenceCheck;
 
     @MockitoBean WorkflowDefinitionRepository repository;
+    @MockitoBean nl.metafactory.agents.workflow.WorkflowGraphValidator graphValidator;
+    @MockitoBean nl.metafactory.agents.workflow.WorkflowGraphConverter graphConverter;
     @MockitoBean WorkflowGroupRepository groupRepository;
     @MockitoBean WorkflowTriggerProperties workflowTriggerProperties;
     @MockitoBean WorkflowExecutionService executionService;

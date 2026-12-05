@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import nl.metafactory.agents.workflow.WorkflowGraphConverter;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -58,6 +59,12 @@ class WorkflowControllerTest {
 
     @MockitoBean
     private WorkflowGroupRepository groupRepository;
+
+    @MockitoBean
+    private nl.metafactory.agents.workflow.WorkflowGraphValidator graphValidator;
+
+    @MockitoBean
+    private nl.metafactory.agents.workflow.WorkflowGraphConverter graphConverter;
 
     @MockitoBean
     private WorkflowTriggerProperties workflowTriggerProperties;
@@ -190,6 +197,56 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void putGraphRejectsADocumentTheValidatorRefuses() throws Exception {
+        org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid workflow graph")).when(graphValidator).requireValid(any());
+        when(repository.findById("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                .content("{\"schemaVersion\":2}")).andExpect(status().isBadRequest());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void importValidatesBundledGraphsAndSkipsWorkflowsWithoutOne() throws Exception {
+        var bundle = new WorkflowExportBundle(List.of(), List.of(withGraph("wf-1"), workflow("wf-2")));
+
+        mockMvc.perform(post("/api/workflows/import").contentType("application/json")
+                .content(objectMapper.writeValueAsString(bundle))).andExpect(status().isOk());
+
+        verify(graphValidator, org.mockito.Mockito.times(1)).requireValid(any());
+    }
+
+    @Test
+    void convertToGraphDryRunReportsWithoutWriting() throws Exception {
+        var legacy = workflow("wf-1");
+        when(repository.findAll()).thenReturn(List.of(legacy, withGraph("wf-2")));
+        when(graphConverter.fromLinear(legacy)).thenReturn(new WorkflowGraphConverter.ConversionResult(
+                GRAPH, List.of("no agents")));
+
+        mockMvc.perform(post("/api/workflows/convert-to-graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].outcome").value("CONVERTED"))
+                .andExpect(jsonPath("$[0].graphStatus").value("NEEDS_ATTENTION"))
+                .andExpect(jsonPath("$[0].warnings[0]").value("no agents"))
+                .andExpect(jsonPath("$[1].outcome").value("ALREADY_CONVERTED"));
+        verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void convertToGraphWithDryRunFalseSavesTheConvertedWorkflow() throws Exception {
+        var legacy = workflow("wf-1");
+        when(repository.findAll()).thenReturn(List.of(legacy));
+        when(graphConverter.fromLinear(legacy)).thenReturn(new WorkflowGraphConverter.ConversionResult(GRAPH, List.of()));
+
+        mockMvc.perform(post("/api/workflows/convert-to-graph?dryRun=false")).andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graph()).isEqualTo(GRAPH);
+    }
+
+    @Test
     void putGraphRejectsAnEmptyDocumentAndAMissingWorkflow() throws Exception {
         when(repository.findById("missing")).thenReturn(Optional.empty());
 
@@ -202,6 +259,8 @@ class WorkflowControllerTest {
     @Test
     void linearUpdateKeepsTheStoredGraph() throws Exception {
         when(repository.findById("wf-1")).thenReturn(Optional.of(withGraph("wf-1")));
+        when(graphConverter.fromLinear(any())).thenReturn(new WorkflowGraphConverter.ConversionResult(
+                java.util.Map.of("edited", true), List.of()));
         when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
 
         mockMvc.perform(put("/api/workflows/wf-1").contentType("application/json")
@@ -210,6 +269,21 @@ class WorkflowControllerTest {
         var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().graph()).isEqualTo(GRAPH);
+    }
+
+    @Test
+    void linearUpdateRegeneratesAGraphThatIsStillThePlainConversion() throws Exception {
+        var existing = withGraph("wf-1");
+        when(repository.findById("wf-1")).thenReturn(Optional.of(existing));
+        when(graphConverter.fromLinear(existing)).thenReturn(new WorkflowGraphConverter.ConversionResult(GRAPH, List.of()));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(put("/api/workflows/wf-1").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(workflow("wf-1")))).andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().graph()).isNull();
     }
 
     @Test

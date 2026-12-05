@@ -276,6 +276,11 @@ public class EmbabelAgentClient {
                 .bodyToMono(WorkflowExportBundleDto.class).block();
     }
 
+    public List<WorkflowGraphConversionReportDto> convertWorkflowsToGraph(boolean dryRun) {
+        return webClient.post().uri(b -> b.path("/api/workflows/convert-to-graph").queryParam("dryRun", dryRun).build())
+                .retrieve().bodyToMono(new ParameterizedTypeReference<List<WorkflowGraphConversionReportDto>>() { }).block();
+    }
+
     public WorkflowImportResultDto importWorkflows(WorkflowExportBundleDto bundle) {
         try {
             return webClient.post().uri("/api/workflows/import").bodyValue(bundle).retrieve()

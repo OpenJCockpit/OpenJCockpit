@@ -101,6 +101,20 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void convertToGraphDefaultsToDryRun() throws Exception {
+        when(client.convertWorkflowsToGraph(true)).thenReturn(List.of(new nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto(
+                "wf-1", "CONVERTED", nl.metafactory.aicontrol.client.WorkflowGraphStatus.CONVERTED, List.of())));
+
+        mockMvc.perform(post("/api/workflows/convert-to-graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].workflowId").value("wf-1"));
+        mockMvc.perform(post("/api/workflows/convert-to-graph?dryRun=false")).andExpect(status().isOk());
+
+        verify(client).convertWorkflowsToGraph(true);
+        verify(client).convertWorkflowsToGraph(false);
+    }
+
+    @Test
     void getReturnsWorkflow() throws Exception {
         when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
 
