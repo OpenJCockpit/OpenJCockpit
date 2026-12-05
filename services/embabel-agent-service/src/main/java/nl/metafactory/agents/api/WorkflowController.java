@@ -7,6 +7,7 @@ import nl.metafactory.agents.workflow.WorkflowDefinitionRepository;
 import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
 import nl.metafactory.agents.workflow.WorkflowGraphConverter;
+import nl.metafactory.agents.workflow.WorkflowGraphRunPlanner;
 import nl.metafactory.agents.workflow.WorkflowGraphValidator;
 import nl.metafactory.agents.workflow.WorkflowGroupRepository;
 import nl.metafactory.agents.workflow.model.WorkflowGraphConversionReport;
@@ -30,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/workflows")
@@ -136,7 +138,15 @@ public class WorkflowController {
         WorkflowDefinition existing = findExisting(id);
         WorkflowGraphStatus status = existing.graphStatus() != null
                 ? existing.graphStatus() : WorkflowGraphStatus.CONVERTED;
-        return repository.save(existing.withGraph(graph, status)).graph();
+        WorkflowDefinition updated = existing.withGraph(graph, status);
+        // Write one, read both (R1): a graph the run loop can execute is mirrored into the linear fields, so
+        // anything still reading agentIds/approvalGate agrees with the graph. A graph that is not a chain
+        // keeps the last linear fields; it cannot be started (WorkflowExecutionService refuses it).
+        var plan = WorkflowGraphRunPlanner.plan(graph);
+        if (plan.executable()) {
+            updated = updated.withTopology(plan.agentIds(), plan.approvalGate());
+        }
+        return repository.save(updated).graph();
     }
 
     /**
@@ -171,6 +181,11 @@ public class WorkflowController {
         return definition.graph() == null ? definition : definition.withGraph(null, definition.graphStatus());
     }
 
+    private static boolean topologyDiffers(WorkflowDefinition existing, WorkflowDefinition incoming) {
+        return !Objects.equals(existing.agentIds(), incoming.agentIds())
+                || !Objects.equals(existing.approvalGate(), incoming.approvalGate());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WorkflowDefinition create(@RequestBody WorkflowDefinition definition) {
@@ -188,6 +203,10 @@ public class WorkflowController {
         // two never diverge; a graph that was edited as a graph is kept (spec risk R1, enforced in P3.3).
         boolean pureConversion = existing.graph() != null
                 && existing.graph().equals(graphConverter.fromLinear(existing).graph());
+        if (existing.graph() != null && !pureConversion && topologyDiffers(existing, definition)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Workflow '" + id + "' is defined by its graph; "
+                    + "change its agents or approval gate through PUT /api/workflows/" + id + "/graph");
+        }
         return withoutGraph(repository.save(pureConversion
                 ? definition.withGraph(null, null)
                 : definition.withGraph(existing.graph(), existing.graphStatus())));

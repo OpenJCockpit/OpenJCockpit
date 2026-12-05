@@ -699,4 +699,43 @@ class WorkflowControllerTest {
                 .andExpect(status().isBadRequest());
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
     }
+
+    private static java.util.Map<String, Object> oneAgentChain(String ref) {
+        return java.util.Map.of("schemaVersion", 2,
+                "nodes", List.of(
+                        java.util.Map.of("id", "input", "type", "input", "config", java.util.Map.of()),
+                        java.util.Map.of("id", "a", "type", "agent", "config", java.util.Map.of("agentRef", ref)),
+                        java.util.Map.of("id", "output", "type", "output", "config", java.util.Map.of())),
+                "edges", List.of(
+                        java.util.Map.of("id", "e1", "source", java.util.Map.of("node", "input"), "target", java.util.Map.of("node", "a")),
+                        java.util.Map.of("id", "e2", "source", java.util.Map.of("node", "a"), "target", java.util.Map.of("node", "output"))));
+    }
+
+    @Test
+    void putGraphMirrorsAnExecutableChainIntoTheLinearFields() throws Exception {
+        when(repository.findById("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
+        when(repository.save(any(WorkflowDefinition.class))).thenAnswer(i -> i.getArgument(0));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                .content(objectMapper.writeValueAsString(oneAgentChain("local:other")))).andExpect(status().isOk());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(WorkflowDefinition.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().agentIds()).containsExactly("local:other");
+        assertThat(captor.getValue().approvalGate()).isNull();
+    }
+
+    @Test
+    void linearUpdateThatChangesAgentsOfAGraphEditedWorkflowIsRejectedWithConflict() throws Exception {
+        var existing = workflow("wf-1").withGraph(oneAgentChain("local:requirement"),
+                nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+        when(repository.findById("wf-1")).thenReturn(Optional.of(existing));
+        when(graphConverter.fromLinear(any())).thenReturn(new WorkflowGraphConverter.ConversionResult(
+                java.util.Map.of("edited", true), List.of()));
+        var changed = new WorkflowDefinition("wf-1", "Onboarding", "Noordzee Logistics", null, "desc",
+                List.of("local:different"), List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null, null, null);
+
+        mockMvc.perform(put("/api/workflows/wf-1").contentType("application/json")
+                .content(objectMapper.writeValueAsString(changed))).andExpect(status().isConflict());
+    }
 }

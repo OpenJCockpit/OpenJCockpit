@@ -567,4 +567,68 @@ class WorkflowExecutionServiceTest {
         service.startWorkflow("wf-ac19", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
         verify(policyDecisionService, org.mockito.Mockito.times(2)).canUseAgent(any());
     }
+
+    private static java.util.Map<String, Object> chainGraph(String... refs) {
+        var nodes = new java.util.ArrayList<java.util.Map<String, Object>>();
+        var edges = new java.util.ArrayList<java.util.Map<String, Object>>();
+        nodes.add(java.util.Map.of("id", "input", "type", "input", "config", java.util.Map.of()));
+        String previous = "input";
+        for (int i = 0; i < refs.length; i++) {
+            String id = "agent_" + (i + 1);
+            nodes.add(java.util.Map.of("id", id, "type", "agent", "config", java.util.Map.of("agentRef", refs[i])));
+            edges.add(java.util.Map.of("id", "e" + i, "source", java.util.Map.of("node", previous), "target", java.util.Map.of("node", id)));
+            previous = id;
+        }
+        nodes.add(java.util.Map.of("id", "output", "type", "output", "config", java.util.Map.of()));
+        edges.add(java.util.Map.of("id", "eo", "source", java.util.Map.of("node", previous), "target", java.util.Map.of("node", "output")));
+        return java.util.Map.of("schemaVersion", 2, "nodes", nodes, "edges", edges);
+    }
+
+    @Test
+    void aWorkflowWithAGraphRunsTheAgentsDerivedFromTheGraphNotTheLegacyFields() {
+        var workflow = new WorkflowDefinition("wf-g", "G", "P", null, "d", List.of("local:stale"), List.of(), List.of(),
+                List.of(), null, null, false, null, "ACTIVE", null, null, new ApprovalGateConfig(true, "local:stale"), null)
+                .withGraph(chainGraph("local:one", "local:two"), nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+        when(workflowRepository.findById("wf-g")).thenReturn(Optional.of(workflow));
+        when(orchestrator.start(any(AgentRunRequest.class))).thenReturn(new AgentRun("run-g", "P", "d", "",
+                "RUNNING", Instant.now(), List.of(), List.of(), null, null, null, null));
+
+        service.startWorkflow("wf-g", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
+
+        var captor = ArgumentCaptor.forClass(AgentRunRequest.class);
+        verify(orchestrator).start(captor.capture());
+        assertThat(captor.getValue().agentIds()).containsExactly("local:one", "local:two");
+        assertThat(captor.getValue().approvalGate()).isNull();
+    }
+
+    @Test
+    void aBranchingGraphIsBlockedWithTheReasonAndNothingStarts() {
+        var graph = new java.util.HashMap<>(chainGraph("local:one"));
+        var nodes = new java.util.ArrayList<java.util.Map<String, Object>>((List<java.util.Map<String, Object>>) graph.get("nodes"));
+        nodes.add(java.util.Map.of("id", "cond", "type", "condition", "config", java.util.Map.of()));
+        graph.put("nodes", nodes);
+        var workflow = new WorkflowDefinition("wf-b", "B", "P", null, "d", List.of("local:one"), List.of(), List.of(),
+                List.of(), null, null, false, null, "ACTIVE", null, null, null, null)
+                .withGraph(graph, nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+        when(workflowRepository.findById("wf-b")).thenReturn(Optional.of(workflow));
+
+        var response = service.startWorkflow("wf-b", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
+
+        assertThat(response.status()).isEqualTo("BLOCKED");
+        assertThat(response.message()).contains("not executable yet").contains("condition");
+        verify(orchestrator, never()).start(any(AgentRunRequest.class));
+    }
+
+    @Test
+    void aGraphWithoutAgentsKeepsTheNoAgentsLinkedMessage() {
+        var workflow = new WorkflowDefinition("wf-n", "N", "P", null, "d", List.of(), List.of(), List.of(),
+                List.of(), null, null, false, null, "ACTIVE", null, null, null, null)
+                .withGraph(chainGraph(), nl.metafactory.agents.workflow.model.WorkflowGraphStatus.NEEDS_ATTENTION);
+        when(workflowRepository.findById("wf-n")).thenReturn(Optional.of(workflow));
+
+        var response = service.startWorkflow("wf-n", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
+
+        assertThat(response.status()).isEqualTo("BLOCKED");
+        assertThat(response.message()).contains("no agents linked");
+    }
 }

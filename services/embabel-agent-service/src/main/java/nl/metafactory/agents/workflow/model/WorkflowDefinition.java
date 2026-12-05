@@ -95,4 +95,11 @@ public record WorkflowDefinition(
                 skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
                 lastExecutionStatus, lastExecutionAt, approvalGate, workflowOrbs, newGraph, newGraphStatus);
     }
+
+    /** The two linear topology fields together, so a chain graph can be mirrored into them in one step. */
+    public WorkflowDefinition withTopology(List<String> newAgentIds, ApprovalGateConfig newApprovalGate) {
+        return new WorkflowDefinition(id, name, projectName, groupId, description, newAgentIds, subagentNames,
+                skillNames, mcpTools, trigger, execution, promptRequired, promptInstructions, status,
+                lastExecutionStatus, lastExecutionAt, newApprovalGate, workflowOrbs, graph, graphStatus);
+    }
 }

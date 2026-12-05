@@ -26,6 +26,7 @@ class WorkflowDefinitionWitherTest {
     private static final Set<String> GROUP_ID_TARGET = Set.of("groupId");
     private static final Set<String> LAST_EXECUTION_TARGETS = Set.of("lastExecutionStatus", "lastExecutionAt");
     private static final Set<String> AGENT_IDS_TARGET = Set.of("agentIds");
+    private static final Set<String> TOPOLOGY_TARGETS = Set.of("agentIds", "approvalGate");
     private static final Set<String> GRAPH_TARGETS = Set.of("graph", "graphStatus");
 
     private WorkflowDefinition full() {
@@ -63,6 +64,12 @@ class WorkflowDefinitionWitherTest {
     @Test
     void withAgentIdsChangesOnlyAgentIds() {
         assertOnlyChanged(full(), full().withAgentIds(List.of("impact")), AGENT_IDS_TARGET);
+    }
+
+    @Test
+    void withTopologyChangesOnlyAgentIdsAndApprovalGate() {
+        var updated = full().withTopology(List.of("impact"), new ApprovalGateConfig(true, "impact"));
+        assertOnlyChanged(full(), updated, TOPOLOGY_TARGETS);
     }
 
     @Test
