@@ -51,7 +51,7 @@ flowchart LR
 | The same agent linked twice | HTTP 400: `An agent can be linked only once per workflow ('<id>').` |
 | A workflow without a group and without a project | HTTP 400 (see [project assignment](#project-assignment-and-visibility)) |
 | An approval gate anchored to an agent that is not in the workflow | HTTP 400: `Approval gate placement stage '<stage>' is not among this workflow's selected agents: [...]` |
-| Start a workflow with no agents linked | `BLOCKED`: `Workflow '<id>' has no agents linked; link agents from Workflow design → Agents in Design → Workflows.` |
+| Start a workflow with no agents linked | `BLOCKED`: `Workflow '<id>' has no agents; add an agent in Design → Graph and save the graph.` |
 | Start a workflow where every agent is denied by policy | `BLOCKED`: `All agents of workflow '<id>' were denied by policy; nothing to run.` |
 | Start with an invalid, expired or foreign git-workspace ticket | `BLOCKED`: `The git workspace ticket is invalid, expired or not issued for this workflow and user` |
 

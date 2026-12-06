@@ -166,7 +166,7 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
         if (candidateAgentIds.isEmpty()) {
             log.warn("Workflow {} has no catalog agents linked; blocking start", workflowId);
             return new WorkflowStartResponse(workflowId, null, "BLOCKED", Instant.now(),
-                    "Workflow '" + workflowId + "' has no agents linked; link agents from Workflow design → Agents in Design → Workflows.");
+                    "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph.");
         }
 
         List<String> resolvedAgentIds = applyPolicyFilter(workflow, candidateAgentIds, triggerSource, initiator);

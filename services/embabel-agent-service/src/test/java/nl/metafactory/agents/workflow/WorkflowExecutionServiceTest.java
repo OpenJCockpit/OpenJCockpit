@@ -554,7 +554,7 @@ class WorkflowExecutionServiceTest {
         var response = service.startWorkflow("wf-noagents", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
         assertThat(response.status()).isEqualTo("BLOCKED");
         assertThat(response.executionId()).isNull();
-        assertThat(response.message()).isEqualTo("Workflow 'wf-noagents' has no agents linked; link agents from Workflow design → Agents in Design → Workflows.");
+        assertThat(response.message()).isEqualTo("Workflow 'wf-noagents' has no agents; add an agent in Design → Graph and save the graph.");
         verify(orchestrator, never()).start(any());
     }
 
@@ -629,6 +629,6 @@ class WorkflowExecutionServiceTest {
         var response = service.startWorkflow("wf-n", nl.metafactory.agents.workflow.model.WorkflowStartInput.empty(), RunInitiator.trigger("test"));
 
         assertThat(response.status()).isEqualTo("BLOCKED");
-        assertThat(response.message()).contains("no agents linked");
+        assertThat(response.message()).contains("has no agents");
     }
 }

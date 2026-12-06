@@ -1,6 +1,7 @@
 package nl.metafactory.aicontrol.service;
 
 import nl.metafactory.aicontrol.client.EmbabelAgentClient;
+import nl.metafactory.aicontrol.client.WorkflowDefinitionDto;
 import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
 import nl.metafactory.aicontrol.client.WorkflowStartResponseDto;
 import nl.metafactory.aicontrol.model.GitWorkspaceJobErrorCode;
@@ -17,6 +18,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -86,6 +88,35 @@ class ProjectWorkflowRunServiceTest {
     }
 
     @Test
+    void aWorkflowWithoutAgentsIsBlockedBeforeAnyWorkspaceIsPrepared() {
+        var workflow = mock(WorkflowDefinitionDto.class);
+        when(workflow.agentIds()).thenReturn(List.of());
+        when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow));
+
+        var response = service.startOnProjectWorkspace("wf-1", "spec-1.md", input()).orElseThrow();
+
+        assertThat(response.status()).isEqualTo("BLOCKED");
+        assertThat(response.executionId()).isNull();
+        assertThat(response.message()).contains("has no agents").contains("Design → Graph");
+        verifyNoInteractions(jobs);
+        verify(client, never()).startWorkflow(any(), any());
+    }
+
+    @Test
+    void aWorkflowWithAgentsStartsAsUsual() {
+        var workflow = mock(WorkflowDefinitionDto.class);
+        when(workflow.agentIds()).thenReturn(List.of("local:planner"));
+        when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow));
+        when(client.startWorkflow(eq("wf-1"), any())).thenReturn(
+                new WorkflowStartResponseDto("wf-1", "run-1", "RUNNING", Instant.now(), "Workflow started"));
+
+        var response = service.startOnProjectWorkspace("wf-1", "spec-1.md", input()).orElseThrow();
+
+        assertThat(response.executionId()).isEqualTo("run-1");
+        verify(jobs).prepareWorkflowRunWorkspace(eq(projectId), eq("wf-1"), any(), any());
+    }
+
+    @Test
     void aBlockedStartEndsTheJobAndReturnsTheReason() {
         when(client.startWorkflow(eq("wf-1"), any())).thenReturn(
                 new WorkflowStartResponseDto("wf-1", null, "BLOCKED", Instant.now(), "denied by policy"));
@@ -143,7 +174,8 @@ class ProjectWorkflowRunServiceTest {
         assertThatThrownBy(() -> service.startOnProjectWorkspace("wf-1", "spec-1.md", input()))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY));
-        verifyNoInteractions(client);
+        verify(client, never()).issueGitWorkspaceTicketAs(any(), any());
+        verify(client, never()).startWorkflow(any(), any());
     }
 
     @Test

@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -115,6 +116,16 @@ public class ProjectWorkflowRunService {
         }
         if (subject == null || subject.isBlank() || UNKNOWN.equals(subject)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A workflow run on a project needs a signed-in user");
+        }
+        // A workflow without agents cannot run. Say so before a job and a branch are created for it, and
+        // before the repository is touched (the agent service blocks it too, but only after the workspace
+        // is prepared, and a repository problem would then hide the real reason).
+        Optional<WorkflowStartResponseDto> noAgents = client.getWorkflow(workflowId)
+                .filter(w -> w.agentIds() == null || w.agentIds().isEmpty())
+                .map(w -> new WorkflowStartResponseDto(workflowId, null, "BLOCKED", Instant.now(),
+                        "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph."));
+        if (noAgents.isPresent()) {
+            return noAgents;
         }
         String authorization = serviceAuthorization();
 
