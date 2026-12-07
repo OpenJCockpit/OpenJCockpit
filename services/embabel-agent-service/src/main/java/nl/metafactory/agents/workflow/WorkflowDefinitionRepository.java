@@ -54,9 +54,7 @@ public class WorkflowDefinitionRepository {
      * chain projects to no agents.
      */
     private WorkflowDefinition withDerivedTopology(WorkflowDefinition definition) {
-        if (!WorkflowGraphConverter.hasGraph(definition)) {
-            return definition;
-        }
+        // Always called after the converter, which gives every definition at least an input node.
         var plan = WorkflowGraphRunPlanner.plan(definition.graph());
         return plan.executable()
                 ? definition.withTopology(plan.agentIds(), plan.approvalGate())
