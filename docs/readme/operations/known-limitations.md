@@ -1,8 +1,9 @@
 # Known limitations and follow-ups
 
-OpenJCockpit is under active development. This page collects the documented limitations, accepted
-risks and named follow-ups, so you can judge what the current stack is and is not suitable for. Read it
-together with [Security considerations](../governance/security-considerations.md).
+This page collects the documented limitations, accepted risks and named follow-ups, so you can judge
+what the current stack is and is not suitable for. Read it together with
+[Security considerations](../governance/security-considerations.md) and, before deploying, the
+[Production runbook](production-runbook.md).
 
 ## Maturity at a glance
 
