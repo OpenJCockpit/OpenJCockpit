@@ -23,14 +23,15 @@ usage() {
   cat <<'EOF'
 Usage: scripts/upgrade-local-postgres-18-to-19.sh [options]
 
-Logically migrates the existing local PostgreSQL data volume into a fresh
-PostgreSQL 19 volume. It temporarily starts the volume with PostgreSQL 18, so
-the Compose services need not start beforehand. The source volume is retained.
+Manual recovery only: run this when the local PostgreSQL 18 container fails to
+start after updating the Docker Compose configuration to PostgreSQL 19. It
+logically migrates the existing PostgreSQL 18 data volume (discovered from
+docker inspect) into a fresh PostgreSQL 19 volume. The source volume is
+retained. Do not use this script unless PostgreSQL 18 was previously used.
 
 Options:
   --compose-file FILE   Compose file to use (default: docker-compose.yml)
   --project-name NAME   Compose project name (normally inferred from the directory)
-  --source-volume NAME  Existing PostgreSQL 18 Docker volume (auto-detected if possible)
   --target-volume NAME  Fresh target volume (default: openjcockpit-postgres19-data)
   --backup-dir DIR      Secure directory for the SQL backup and migration record
   --yes                 Skip the interactive confirmation
@@ -53,11 +54,6 @@ while [ "$#" -gt 0 ]; do
       PROJECT_NAME="$2"
       shift 2
       ;;
-    --source-volume)
-      [ "$#" -ge 2 ] || { echo "upgrade: --source-volume requires a name" >&2; exit 2; }
-      SOURCE_VOLUME="$2"
-      shift 2
-      ;;
     --target-volume)
       [ "$#" -ge 2 ] || { echo "upgrade: --target-volume requires a name" >&2; exit 2; }
       TARGET_VOLUME="$2"
@@ -77,6 +73,11 @@ done
 [ -f "$COMPOSE_FILE" ] || { echo "upgrade: Compose file not found: $COMPOSE_FILE" >&2; exit 1; }
 command -v docker >/dev/null 2>&1 || { echo "upgrade: Docker is required" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "upgrade: Docker daemon is unavailable" >&2; exit 1; }
+docker image inspect "$SOURCE_IMAGE" >/dev/null 2>&1 || {
+  echo "upgrade: PostgreSQL 18 Docker image is required but not present locally: $SOURCE_IMAGE" >&2
+  echo "upgrade: pull or load the PostgreSQL 18 image before running this manual recovery" >&2
+  exit 1
+}
 
 COMPOSE=(docker compose --project-directory "$(dirname "$COMPOSE_FILE")" -f "$COMPOSE_FILE")
 if [ -n "$PROJECT_NAME" ]; then
@@ -90,33 +91,35 @@ target_query() {
 }
 
 SOURCE_SERVICE_CONTAINER="$(compose ps --all --quiet postgres | head -n 1)"
-if [ -n "$SOURCE_SERVICE_CONTAINER" ]; then
-  # PostgreSQL 18+ stores PGDATA under /var/lib/postgresql/<major>/docker.
-  # The volume mounted at this parent is the persistent cluster, not a nested /data mount.
-  DATA_VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$SOURCE_SERVICE_CONTAINER")"
-  LEGACY_DATA_VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$SOURCE_SERVICE_CONTAINER")"
-  if [ -n "$DATA_VOLUME" ]; then
-    if [ -n "$SOURCE_VOLUME" ] && [ "$SOURCE_VOLUME" != "$DATA_VOLUME" ]; then
-      echo "upgrade: ignoring --source-volume '$SOURCE_VOLUME'; PostgreSQL stores its cluster in volume '$DATA_VOLUME' mounted at /var/lib/postgresql"
-    fi
-    SOURCE_VOLUME="$DATA_VOLUME"
-  elif [ -z "$SOURCE_VOLUME" ]; then
-    SOURCE_VOLUME="$LEGACY_DATA_VOLUME"
-  fi
+[ -n "$SOURCE_SERVICE_CONTAINER" ] || {
+  echo "upgrade: could not find the Compose 'postgres' container; docker inspect is required to locate the PostgreSQL 18 data volume" >&2
+  echo "upgrade: this script is manual recovery for a failed PostgreSQL 18 startup after a Compose update; wrong state" >&2
+  exit 1
+}
+
+# PostgreSQL 18+ stores PGDATA under /var/lib/postgresql/<major>/docker.
+# The volume mounted at this parent is the persistent cluster, not a nested /data mount.
+DATA_VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' "$SOURCE_SERVICE_CONTAINER")"
+LEGACY_DATA_VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$SOURCE_SERVICE_CONTAINER")"
+if [ -n "$DATA_VOLUME" ]; then
+  SOURCE_VOLUME="$DATA_VOLUME"
+elif [ -n "$LEGACY_DATA_VOLUME" ]; then
+  SOURCE_VOLUME="$LEGACY_DATA_VOLUME"
+else
+  echo "upgrade: could not determine the PostgreSQL data volume from docker inspect of container '$SOURCE_SERVICE_CONTAINER'" >&2
+  echo "upgrade: expected a Docker volume mounted at /var/lib/postgresql or /var/lib/postgresql/data; wrong state" >&2
+  exit 1
 fi
-[ -n "$SOURCE_VOLUME" ] || { echo "upgrade: could not identify the source PostgreSQL data volume" >&2; exit 1; }
+
+[ -n "$SOURCE_VOLUME" ] || { echo "upgrade: docker inspect did not provide a PostgreSQL data volume; wrong state" >&2; exit 1; }
 [ "$SOURCE_VOLUME" != "$TARGET_VOLUME" ] || {
   echo "upgrade: source and target volumes must differ ($SOURCE_VOLUME)" >&2
   exit 1
 }
-if [ -n "$SOURCE_SERVICE_CONTAINER" ]; then
-  SOURCE_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$SOURCE_SERVICE_CONTAINER")"
-else
-  SOURCE_PROJECT="${PROJECT_NAME:-${COMPOSE_PROJECT_NAME:-$(basename "$(dirname "$COMPOSE_FILE")" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')}}"
-fi
-[ -n "$SOURCE_PROJECT" ] || { echo "upgrade: could not identify the source Compose project" >&2; exit 1; }
+SOURCE_PROJECT="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$SOURCE_SERVICE_CONTAINER")"
+[ -n "$SOURCE_PROJECT" ] || { echo "upgrade: could not identify the source Compose project from docker inspect; wrong state" >&2; exit 1; }
 docker volume inspect "$SOURCE_VOLUME" >/dev/null 2>&1 || {
-  echo "upgrade: source volume does not exist: $SOURCE_VOLUME" >&2
+  echo "upgrade: inspected PostgreSQL 18 source volume does not exist: $SOURCE_VOLUME" >&2
   exit 1
 }
 SOURCE_DATA_VERSION="$(
