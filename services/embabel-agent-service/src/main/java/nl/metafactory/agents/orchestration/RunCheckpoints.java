@@ -15,4 +15,14 @@ public interface RunCheckpoints {
 
     /** A short, loggable outcome for the run's events; empty when there was nothing to checkpoint. */
     Optional<String> afterAgent(WorkflowRunScope scope, String agentKey, int position, int total, String output);
+
+    /**
+     * As {@link #afterAgent(WorkflowRunScope, String, int, int, String)}, for a run made for {@code onBehalfOf}
+     * (the user who started it, or for a spec-queue run the user who queued the item), whom the checkpoint
+     * commit names.
+     */
+    default Optional<String> afterAgent(WorkflowRunScope scope, String onBehalfOf, String agentKey, int position,
+                                        int total, String output) {
+        return afterAgent(scope, agentKey, position, total, output);
+    }
 }

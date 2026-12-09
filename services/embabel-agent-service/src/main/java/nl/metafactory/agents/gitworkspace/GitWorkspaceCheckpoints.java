@@ -33,6 +33,12 @@ public class GitWorkspaceCheckpoints implements RunCheckpoints {
 
     @Override
     public Optional<String> afterAgent(WorkflowRunScope scope, String agentKey, int position, int total, String output) {
+        return afterAgent(scope, null, agentKey, position, total, output);
+    }
+
+    @Override
+    public Optional<String> afterAgent(WorkflowRunScope scope, String onBehalfOf, String agentKey, int position,
+                                       int total, String output) {
         GitWorkspaceBinding ws = scope == null ? null : scope.gitWorkspace();
         if (ws == null || !properties.isCheckpoints()) {
             return Optional.empty();
@@ -48,7 +54,8 @@ public class GitWorkspaceCheckpoints implements RunCheckpoints {
                 return failed(ws, runId, agent, "agent output not written: " + written.message());
             }
             String message = "checkpoint " + (position + 1) + "/" + total + ": " + agent + "\n\n"
-                    + "Workflow: " + scope.workflowId() + "\nRun:      " + runId + "\n";
+                    + "Workflow: " + scope.workflowId() + "\nRun:      " + runId + "\n"
+                    + onBehalfOfTrailer(onBehalfOf);
             var committed = gitMcp.commit(ws.repositoryUrl(), message, AUTHOR, AUTHOR_EMAIL, ws.workspaceKey());
             if (!committed.success()) {
                 if (committed.message() != null && committed.message().startsWith("Nothing to commit")) {
@@ -75,6 +82,15 @@ public class GitWorkspaceCheckpoints implements RunCheckpoints {
         log.warn("workflow.run.checkpoint.failed runId={} workspace={} agent={} reason={}", runId, ws.workspaceKey(),
                 agent, reason);
         return Optional.of("Checkpoint after " + agent + " failed: " + reason);
+    }
+
+    /**
+     * Git trailer naming the user the run's commits are made for; empty without one. Control characters are
+     * dropped so a username can never add lines to the message.
+     */
+    static String onBehalfOfTrailer(String user) {
+        String clean = user == null ? "" : user.replaceAll("\\p{Cntrl}", "").strip();
+        return clean.isEmpty() ? "" : "\nOn-behalf-of: " + clean + "\n";
     }
 
     /** {@code a2a:litellm:qa-engineer} → {@code qa-engineer}; anything unexpected → safe characters only. */

@@ -2,6 +2,7 @@ package nl.metafactory.agents.api;
 
 import nl.metafactory.agents.model.RunInitiator;
 import nl.metafactory.agents.policy.PolicyDecisionLogExportService;
+import nl.metafactory.agents.security.SpecQueueOnBehalfOf;
 import nl.metafactory.agents.workflow.WorkflowDefinitionRepository;
 import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
@@ -16,6 +17,8 @@ import nl.metafactory.agents.workflow.model.WorkflowStartInput;
 import nl.metafactory.agents.workflow.model.WorkflowStartResponse;
 import nl.metafactory.common.policy.PolicyDecisionAuditEntry;
 import nl.metafactory.common.security.CurrentUser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,6 +29,8 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/workflows")
 public class WorkflowController {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkflowController.class);
 
     private final WorkflowDefinitionRepository repository;
     private final WorkflowGroupRepository groupRepository;
@@ -130,12 +135,18 @@ public class WorkflowController {
      * workflow-trigger-workflow-orb architecture §6.2/AC-45: identity always comes from the
      * caller's JWT — never a request field — mirroring the existing
      * {@code preferred_username}/{@code sub} pattern in {@code ApprovalGateController}. A
-     * client-supplied actor would be trivially spoofable.
+     * client-supplied actor would be trivially spoofable. The one exception is the spec-queue runner: its
+     * token (signed by ai-control-service) names the user who queued the item, and the run is that user's.
      */
     @PostMapping("/{id}/start")
     public WorkflowStartResponse start(@PathVariable String id,
                                        @RequestBody(required = false) WorkflowStartInput input) {
-        RunInitiator initiator = RunInitiator.human(CurrentUser.username(), CurrentUser.subject());
+        RunInitiator initiator = SpecQueueOnBehalfOf.current()
+                .map(user -> {
+                    log.info("workflow.start.spec-queue workflowId={} onBehalfOf={}", id, user.username());
+                    return RunInitiator.human(user.username(), user.subject());
+                })
+                .orElseGet(() -> RunInitiator.human(CurrentUser.username(), CurrentUser.subject()));
         return executionService.startWorkflow(id, input != null ? input : WorkflowStartInput.empty(), initiator);
     }
 

@@ -5,6 +5,8 @@ import nl.metafactory.aicontrol.config.SpecQueueProperties;
 import nl.metafactory.aicontrol.model.Project;
 import nl.metafactory.aicontrol.model.SpecQueueFailureReason;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
+import nl.metafactory.aicontrol.service.ProjectWorkflowRunService;
+import nl.metafactory.aicontrol.service.ProjectWorkflowRunService.BoundStart;
 import nl.metafactory.aicontrol.service.WorkflowPreflightService;
 import nl.metafactory.aicontrol.service.WorkflowStartEnrichmentService;
 import nl.metafactory.aicontrol.specqueue.domain.SpecQueueEventType;
@@ -18,9 +20,18 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Starts the next item exactly once. A start whose outcome is unknown is failed, never retried. */
+import java.time.Clock;
+import java.util.Optional;
+
+/**
+ * Starts the next item exactly once. A start whose outcome is unknown is failed, never retried.
+ * <p>
+ * The run is made for the user who queued the item: on a project with a repository it gets the same git
+ * workspace as a dashboard start (clone, run branch, ticket for that user), and the start carries a runner
+ * token naming that user, so the agent service attributes the run to them and the commits name them.
+ */
 @Component
 public class RunnerStartStep {
 
@@ -32,12 +43,14 @@ public class RunnerStartStep {
     private final WorkflowPreflightService preflightService;
     private final WorkflowStartEnrichmentService enrichmentService;
     private final ProjectRepository projects;
+    private final ProjectWorkflowRunService projectRuns;
     private final SpecQueueProperties.Runner config;
     private final Clock clock;
 
     public RunnerStartStep(SpecQueueRunnerTransitions transitions, RunnerBindingStep bindingStep,
                            EmbabelRunnerClient client, WorkflowPreflightService preflightService,
                            WorkflowStartEnrichmentService enrichmentService, ProjectRepository projects,
+                           ProjectWorkflowRunService projectRuns,
                            SpecQueueProperties properties, ObjectProvider<Clock> clock) {
         this.transitions = transitions;
         this.bindingStep = bindingStep;
@@ -45,6 +58,7 @@ public class RunnerStartStep {
         this.preflightService = preflightService;
         this.enrichmentService = enrichmentService;
         this.projects = projects;
+        this.projectRuns = projectRuns;
         this.config = properties.getRunner();
         this.clock = clock.getIfAvailable(Clock::systemUTC);
     }
@@ -83,19 +97,58 @@ public class RunnerStartStep {
             return;
         }
 
-        StartResult result = client.startWorkflow(claim.workflowId(), input);
+        // A run on a project works in a git workspace prepared for the user who queued the item. Nothing has
+        // been sent yet when this fails, but a retry on every tick would prepare a new workspace each time, so
+        // the item fails and the queue halts until a human retries or skips it.
+        Optional<BoundStart> bound;
+        try {
+            bound = projectRuns.bindToProjectWorkspace(claim.workflowId(), claim.specFile(), input,
+                    claim.createdBySub(), claim.createdByUsername());
+        } catch (ResponseStatusException | IllegalArgumentException e) {
+            String reason = e instanceof ResponseStatusException rse
+                    ? rse.getStatusCode().value() + " " + rse.getReason() : e.getClass().getSimpleName();
+            log.warn("spec-queue.workspace-failed projectId={} itemId={} workflowId={} onBehalfOf={} reason={}",
+                    projectId, claim.itemId(), claim.workflowId(), claim.createdByUsername(), reason);
+            transitions.failStart(projectId, claim.itemId(), SpecQueueFailureReason.PREFLIGHT_FAILED, SpecQueueEventType.FAILED);
+            return;
+        }
+
+        log.info("spec-queue.start projectId={} itemId={} workflowId={} onBehalfOf={} branch={}", projectId,
+                claim.itemId(), claim.workflowId(), claim.createdByUsername(),
+                bound.map(b -> b.workspace().branch()).orElse(null));
+        StartResult result = client.startWorkflow(claim.workflowId(), bound.map(BoundStart::input).orElse(input),
+                onBehalfOf(claim));
         switch (result) {
-            case StartResult.Started started -> recordStarted(claim, started);
-            case StartResult.Rejected rejected -> transitions.failStart(projectId, claim.itemId(),
-                    SpecQueueFailureReason.START_REJECTED, SpecQueueEventType.START_REJECTED);
-            case StartResult.NotSent notSent -> transitions.revertStart(projectId, claim.itemId(),
-                    RunnerPollErrorCodes.forNotSent(notSent.reason()));
-            case StartResult.Ambiguous ambiguous -> transitions.failStart(projectId, claim.itemId(),
-                    SpecQueueFailureReason.START_OUTCOME_UNKNOWN, SpecQueueEventType.FAILED);
+            case StartResult.Started started -> {
+                recordStarted(claim, started);
+                bound.ifPresent(b -> projectRuns.runStarted(b, claim.workflowId(), started.runId()));
+            }
+            case StartResult.Rejected rejected -> {
+                bound.ifPresent(b -> projectRuns.runNotStarted(b, rejected.reason()));
+                transitions.failStart(projectId, claim.itemId(),
+                        SpecQueueFailureReason.START_REJECTED, SpecQueueEventType.START_REJECTED);
+            }
+            case StartResult.NotSent notSent -> {
+                bound.ifPresent(b -> projectRuns.runNotStarted(b, "start not sent: " + notSent.reason()));
+                transitions.revertStart(projectId, claim.itemId(), RunnerPollErrorCodes.forNotSent(notSent.reason()));
+            }
+            case StartResult.Ambiguous ambiguous -> {
+                bound.ifPresent(b -> projectRuns.runNotStarted(b, "start outcome unknown: " + ambiguous.reason()));
+                transitions.failStart(projectId, claim.itemId(),
+                        SpecQueueFailureReason.START_OUTCOME_UNKNOWN, SpecQueueEventType.FAILED);
+            }
         }
     }
 
+    /** The user who queued the item; null for a claim without one (the runner then starts as itself). */
+    private static RunnerTokenIssuer.OnBehalfOf onBehalfOf(StartClaim claim) {
+        return claim.createdBySub() == null || claim.createdBySub().isBlank() ? null
+                : new RunnerTokenIssuer.OnBehalfOf(claim.createdBySub(), claim.createdByUsername());
+    }
+
     private void recordStarted(StartClaim claim, StartResult.Started started) {
+        log.info("spec-queue.started projectId={} itemId={} workflowId={} runId={} onBehalfOf={}", claim.projectId(),
+                claim.itemId(), claim.workflowId(), started.runId(), claim.createdByUsername());
         boolean recorded;
         try {
             recorded = transitions.recordStarted(claim.projectId(), claim.itemId(), started.runId(),
@@ -105,7 +158,8 @@ public class RunnerStartStep {
         }
         if (!recorded) {
             // The run exists but could not be bound to the item. The runner holds no stop privilege.
-            log.warn("spec-queue.orphan-run projectId={} itemId={} runId={}", claim.projectId(), claim.itemId(), started.runId());
+            log.warn("spec-queue.orphan-run projectId={} itemId={} runId={} onBehalfOf={}", claim.projectId(), claim.itemId(),
+                    started.runId(), claim.createdByUsername());
             transitions.recordOrphanRun(claim.projectId(), claim.itemId(), claim.workflowId(), started.runId());
         }
     }

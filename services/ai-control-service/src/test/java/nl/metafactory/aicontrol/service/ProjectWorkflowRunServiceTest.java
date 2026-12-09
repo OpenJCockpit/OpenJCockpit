@@ -187,4 +187,38 @@ class ProjectWorkflowRunServiceTest {
         verify(client).issueGitWorkspaceTicketAs(isNull(), any());
         verify(tokens, never()).authorization();
     }
+
+    @Test
+    void aWorkspaceCanBeBoundForAnotherUserWithoutStartingTheRun() {
+        SecurityContextHolder.clearContext();
+
+        var bound = service.bindToProjectWorkspace("wf-1", "spec-1.md", input(), "tony-sub", "tony").orElseThrow();
+
+        verify(jobs).prepareWorkflowRunWorkspace(projectId, "wf-1", "spec-1.md", "tony");
+        verify(client).issueGitWorkspaceTicketAs(AUTH, new EmbabelAgentClient.GitWorkspaceTicketRequest(
+                "job-" + jobId, REPO, "agentic/wf-1/x", "wf-1", "tony-sub"));
+        assertThat(bound.workspace()).isEqualTo(workspace);
+        assertThat(bound.input().gitWorkspaceTicket()).isEqualTo("ticket-1");
+        verify(client, never()).startWorkflow(any(), any());
+        verify(jobs, never()).finishWorkflowRunAsync(any(), any());
+    }
+
+    @Test
+    void bindingWithoutASubjectIsRefusedAndNothingIsPrepared() {
+        assertThatThrownBy(() -> service.bindToProjectWorkspace("wf-1", "spec-1.md", input(), " ", "tony"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verify(jobs, never()).prepareWorkflowRunWorkspace(any(), any(), any(), any());
+    }
+
+    @Test
+    void aBoundRunReportsItsStartOrItsFailureToTheJob() {
+        var bound = new ProjectWorkflowRunService.BoundStart(workspace, input());
+
+        service.runStarted(bound, "wf-1", "run-7");
+        service.runNotStarted(bound, "blocked");
+
+        verify(jobs).finishWorkflowRunAsync(workspace, "run-7");
+        verify(jobs).workflowRunNotStarted(jobId, "blocked");
+    }
 }

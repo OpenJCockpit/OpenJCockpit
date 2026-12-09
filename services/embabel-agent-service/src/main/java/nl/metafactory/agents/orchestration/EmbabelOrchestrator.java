@@ -203,7 +203,7 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
                 agentRunOutputs.record(runId, key, position, output);
                 recordEvent(runId, key, truncate(output, OUTPUT_EVENT_CHARS), "OK", "agent-output://" + key);
                 // Git-workspace runs: commit + push this agent's work before the next agent starts.
-                checkpoints.afterAgent(s.workflowScope(), key, position, chain.size(), output)
+                checkpoints.afterAgent(s.workflowScope(), s.request().startedBy(), key, position, chain.size(), output)
                         .ifPresent(outcome -> recordEvent(runId, key, outcome, "OK", ""));
                 if (endStage(s, key, StageChangeReports.notApplicable("Agent " + key + " produced "
                         + output.length() + " characters of output"))) return;

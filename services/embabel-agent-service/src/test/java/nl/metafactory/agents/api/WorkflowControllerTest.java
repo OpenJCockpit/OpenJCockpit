@@ -272,6 +272,42 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void aSpecQueueRunnerStartIsTheRunOfTheUserWhoQueuedTheItem() throws Exception {
+        assertStartInitiator(nl.metafactory.agents.config.SecurityConfig.SPEC_QUEUE_RUNNER,
+                nl.metafactory.agents.model.RunInitiator.human("tony", "sub-tony"));
+    }
+
+    @Test
+    void onBehalfOfClaimsOnAUserTokenAreIgnored() throws Exception {
+        assertStartInitiator("ROLE_openjcockpit-operator",
+                nl.metafactory.agents.model.RunInitiator.human("spec-queue-runner", "spec-queue-runner"));
+    }
+
+    private void assertStartInitiator(String authority, nl.metafactory.agents.model.RunInitiator expected) throws Exception {
+        var jwt = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("token")
+                .header("alg", "HS256")
+                .claim("preferred_username", "spec-queue-runner")
+                .claim("sub", "spec-queue-runner")
+                .claim(nl.metafactory.agents.security.SpecQueueOnBehalfOf.SUBJECT_CLAIM, "sub-tony")
+                .claim(nl.metafactory.agents.security.SpecQueueOnBehalfOf.USERNAME_CLAIM, "tony")
+                .build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.TestingAuthenticationToken(jwt, null, authority));
+        try {
+            when(executionService.startWorkflow(org.mockito.ArgumentMatchers.eq("wf-1"), any(), any())).thenReturn(
+                    new WorkflowStartResponse("wf-1", "run-1", "RUNNING", Instant.now(), "started"));
+
+            mockMvc.perform(post("/api/workflows/wf-1/start")).andExpect(status().isOk());
+
+            var captor = org.mockito.ArgumentCaptor.forClass(nl.metafactory.agents.model.RunInitiator.class);
+            org.mockito.Mockito.verify(executionService).startWorkflow(org.mockito.ArgumentMatchers.eq("wf-1"), any(), captor.capture());
+            org.assertj.core.api.Assertions.assertThat(captor.getValue()).isEqualTo(expected);
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void startPassesPromptAndSpecFileToExecutionService() throws Exception {
         var input = new WorkflowStartInput("Create a spec for login", "001-example-feature/spec.md",
                 "https://github.com/org/repo.git", "bot", "secret", null);

@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
@@ -572,5 +573,25 @@ class GitWorkspaceJobServiceTest {
         service.runWorkflowAsync(jobId);
 
         verify(gitOps, atLeastOnce()).maskUrl(project.getGitUrl());
+    }
+
+    @Test
+    void theFinalCommitNamesTheUserTheRunIsFor() {
+        job.setWorkflowId("wf-1");
+        job.setStartedBy("tony");
+        var ws = new GitWorkspaceJobService.PreparedWorkspace(jobId, workspaceKey(), "https://github.com/org/repo", "agentic/wf-1/x");
+
+        service.finishWorkflowRunAsync(ws, "run-1");
+
+        verify(gitMcp).commit(eq("https://github.com/org/repo"),
+                argThat(message -> message.endsWith("\nOn-behalf-of: tony\n")), any(), any(), eq(workspaceKey()));
+    }
+
+    @Test
+    void theOnBehalfOfTrailerIsOneCleanLineAndAbsentWithoutUser() {
+        assertThat(GitWorkspaceJobService.onBehalfOfTrailer("tony")).isEqualTo("\nOn-behalf-of: tony\n");
+        assertThat(GitWorkspaceJobService.onBehalfOfTrailer(" to\nny\r ")).isEqualTo("\nOn-behalf-of: tony\n");
+        assertThat(GitWorkspaceJobService.onBehalfOfTrailer(null)).isEmpty();
+        assertThat(GitWorkspaceJobService.onBehalfOfTrailer(" \t")).isEmpty();
     }
 }

@@ -229,7 +229,7 @@ class CatalogPipelineTest {
     @Test
     void aCheckpointFollowsEveryAgentBeforeTheNextOneStarts() {
         var checkpoints = mock(RunCheckpoints.class);
-        when(checkpoints.afterAgent(any(), any(), anyInt(), anyInt(), any()))
+        when(checkpoints.afterAgent(any(), any(), any(), anyInt(), anyInt(), any()))
                 .thenReturn(java.util.Optional.of("Checkpoint abc1234 pushed to b"));
         var async = mock(AsyncPipelineRunner.class);
         doAnswer(inv -> { ((Runnable) inv.getArgument(0)).run(); return null; }).when(async).run(any());
@@ -243,7 +243,7 @@ class CatalogPipelineTest {
         var order = inOrder(invoker, checkpoints);
         for (int i = 0; i < CHAIN.size(); i++) {
             order.verify(invoker).invoke(any(), any(), any());
-            order.verify(checkpoints).afterAgent(any(), eq(CHAIN.get(i)), eq(i), eq(CHAIN.size()), eq("ok"));
+            order.verify(checkpoints).afterAgent(any(), any(), eq(CHAIN.get(i)), eq(i), eq(CHAIN.size()), eq("ok"));
         }
         assertThat(o.get(run.runId()).events()).anySatisfy(e -> assertThat(e.title()).contains("Checkpoint abc1234"));
     }

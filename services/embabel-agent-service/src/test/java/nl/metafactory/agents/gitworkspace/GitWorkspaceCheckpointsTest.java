@@ -96,4 +96,35 @@ class GitWorkspaceCheckpointsTest {
         assertThat(checkpoints.afterAgent(SCOPE, "qa", 0, 1, "x")).get().asString().contains("IllegalStateException");
         verify(git, never()).push(any(), any(), any());
     }
+
+    @Test
+    void theCheckpointCommitNamesTheUserTheRunIsFor() {
+        when(git.writeFile(anyString(), anyString(), anyString(), anyString())).thenReturn(ok(null));
+        when(git.commit(anyString(), anyString(), anyString(), anyString(), anyString())).thenReturn(ok("abcdef123456"));
+        when(git.push(anyString(), anyString(), anyString())).thenReturn(ok(null));
+
+        checkpoints.afterAgent(SCOPE, "tony", "qa", 0, 1, "x");
+
+        verify(git).commit(eq(REPO), org.mockito.ArgumentMatchers.endsWith("\nOn-behalf-of: tony\n"), anyString(),
+                anyString(), eq("job-1"));
+    }
+
+    @Test
+    void withoutUserTheCheckpointCommitHasNoOnBehalfOfTrailer() {
+        when(git.writeFile(anyString(), anyString(), anyString(), anyString())).thenReturn(ok(null));
+        when(git.commit(anyString(), anyString(), anyString(), anyString(), anyString())).thenReturn(ok("abcdef123456"));
+        when(git.push(anyString(), anyString(), anyString())).thenReturn(ok(null));
+
+        checkpoints.afterAgent(SCOPE, "qa", 0, 1, "x");
+
+        verify(git).commit(eq(REPO), org.mockito.ArgumentMatchers.argThat(m -> !m.contains("On-behalf-of")), anyString(),
+                anyString(), eq("job-1"));
+    }
+
+    @Test
+    void theOnBehalfOfTrailerIsOneCleanLine() {
+        assertThat(GitWorkspaceCheckpoints.onBehalfOfTrailer(" to\nny ")).isEqualTo("\nOn-behalf-of: tony\n");
+        assertThat(GitWorkspaceCheckpoints.onBehalfOfTrailer(null)).isEmpty();
+        assertThat(GitWorkspaceCheckpoints.onBehalfOfTrailer("\r")).isEmpty();
+    }
 }

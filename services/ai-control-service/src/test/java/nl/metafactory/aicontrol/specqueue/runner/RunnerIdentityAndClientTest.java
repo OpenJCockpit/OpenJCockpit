@@ -74,6 +74,61 @@ class RunnerIdentityAndClientTest {
     }
 
     @Test
+    void aTokenWithoutOnBehalfOfCarriesNoUserClaims() throws Exception {
+        var c = SignedJWT.parse(new RunnerTokenIssuer(props).issueToken()).getJWTClaimsSet();
+        assertThat(c.getClaim(RunnerTokenIssuer.ON_BEHALF_OF_SUBJECT_CLAIM)).isNull();
+        assertThat(c.getClaim(RunnerTokenIssuer.ON_BEHALF_OF_USERNAME_CLAIM)).isNull();
+    }
+
+    @Test
+    void aTokenOnBehalfOfAUserNamesThatUserButStaysTheRunner() throws Exception {
+        var jwt = SignedJWT.parse(new RunnerTokenIssuer(props)
+                .issueToken(new RunnerTokenIssuer.OnBehalfOf("sub-tony", "tony")));
+        var c = jwt.getJWTClaimsSet();
+        assertThat(jwt.verify(new MACVerifier(SECRET.getBytes()))).isTrue();
+        assertThat(c.getSubject()).isEqualTo("spec-queue-runner");
+        assertThat(c.getStringClaim(RunnerTokenIssuer.ON_BEHALF_OF_SUBJECT_CLAIM)).isEqualTo("sub-tony");
+        assertThat(c.getStringClaim(RunnerTokenIssuer.ON_BEHALF_OF_USERNAME_CLAIM)).isEqualTo("tony");
+    }
+
+    @Test
+    void anOnBehalfOfWithoutUsernameOnlyCarriesTheSubject() throws Exception {
+        var c = SignedJWT.parse(new RunnerTokenIssuer(props)
+                .issueToken(new RunnerTokenIssuer.OnBehalfOf("sub-tony", " "))).getJWTClaimsSet();
+        assertThat(c.getStringClaim(RunnerTokenIssuer.ON_BEHALF_OF_SUBJECT_CLAIM)).isEqualTo("sub-tony");
+        assertThat(c.getClaim(RunnerTokenIssuer.ON_BEHALF_OF_USERNAME_CLAIM)).isNull();
+    }
+
+    @Test
+    void anOnBehalfOfNeedsASubject() {
+        assertThatThrownBy(() -> new RunnerTokenIssuer.OnBehalfOf(" ", "tony"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new RunnerTokenIssuer.OnBehalfOf(null, "tony"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aStartOnBehalfOfAUserSendsARunnerTokenNamingThatUser() throws Exception {
+        server.enqueue(json(200, "{\"executionId\":\"run-1\",\"status\":\"running\"}"));
+        var r = client.startWorkflow("wf", WorkflowStartInputDto.empty(), new RunnerTokenIssuer.OnBehalfOf("sub-tony", "tony"));
+        assertThat(r).isInstanceOf(StartResult.Started.class);
+        var c = SignedJWT.parse(server.takeRequest().getHeader("Authorization").substring("Bearer ".length()))
+                .getJWTClaimsSet();
+        assertThat(c.getSubject()).isEqualTo("spec-queue-runner");
+        assertThat(c.getStringClaim(RunnerTokenIssuer.ON_BEHALF_OF_SUBJECT_CLAIM)).isEqualTo("sub-tony");
+        assertThat(c.getStringClaim(RunnerTokenIssuer.ON_BEHALF_OF_USERNAME_CLAIM)).isEqualTo("tony");
+    }
+
+    @Test
+    void readsNeverCarryAnOnBehalfOfUser() throws Exception {
+        server.enqueue(json(404, ""));
+        assertThat(client.getWorkflow("wf")).isEmpty();
+        var c = SignedJWT.parse(server.takeRequest().getHeader("Authorization").substring("Bearer ".length()))
+                .getJWTClaimsSet();
+        assertThat(c.getClaim(RunnerTokenIssuer.ON_BEHALF_OF_SUBJECT_CLAIM)).isNull();
+    }
+
+    @Test
     void blankSecretIsUnconfiguredAndLeaksNothing() {
         var p = new SpecQueueProperties();
         var issuer = new RunnerTokenIssuer(p);

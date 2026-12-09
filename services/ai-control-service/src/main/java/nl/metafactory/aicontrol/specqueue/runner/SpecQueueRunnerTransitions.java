@@ -57,7 +57,14 @@ public class SpecQueueRunnerTransitions {
             SpecQueueItemStatus.COMPLETED_NO_CHANGES, SpecQueueItemStatus.FAILED, SpecQueueItemStatus.SKIPPED,
             SpecQueueItemStatus.CANCELLED);
 
-    public record StartClaim(UUID projectId, UUID itemId, String workflowId, String specFile) {}
+    /** A claimed item; {@code createdBySub}/{@code createdByUsername} are the user who queued it (the run is for them). */
+    public record StartClaim(UUID projectId, UUID itemId, String workflowId, String specFile,
+                             String createdBySub, String createdByUsername) {
+
+        public StartClaim(UUID projectId, UUID itemId, String workflowId, String specFile) {
+            this(projectId, itemId, workflowId, specFile, null, null);
+        }
+    }
 
     public enum MergeClaim { CLAIMED, STALE, DOWNGRADED }
 
@@ -149,7 +156,8 @@ public class SpecQueueRunnerTransitions {
                 .withStatusChange(SpecQueueItemStatus.QUEUED, SpecQueueItemStatus.STARTING)
                 .withPlanner("SELECT", planner.version(), override)
                 .withWorkflow(item.getWorkflowId(), null));
-        return Optional.of(new StartClaim(projectId, item.getId(), item.getWorkflowId(), item.getSpecFile()));
+        return Optional.of(new StartClaim(projectId, item.getId(), item.getWorkflowId(), item.getSpecFile(),
+                item.getCreatedBySub(), item.getCreatedByUsername()));
     }
 
     @Transactional
