@@ -80,6 +80,11 @@ whose result has not arrived after `CONTROLTOWER_ASSISTANT_RUN_TIMEOUT` (30 minu
 characters get a follow-up, and every generation produces the same three illustrative specs. Do not treat
 those as vetted requirements.
 
+The frontend repository's reduced e2e stack (`npm run stack:reduced`) starts `ai-control-service` in demo mode, so
+its Playwright spec `e2e/specs/controltower.spec.ts` can run an interview through to draft specs deterministically.
+Without `embabel-agent-service` that stack also has no policy decision point, and the spec checks that approval then
+fails closed.
+
 ## Policies
 
 Approval and dispatch are governed steps. `ai-control-service` asks `embabel-agent-service`

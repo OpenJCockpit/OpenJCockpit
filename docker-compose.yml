@@ -321,6 +321,9 @@ services:
       AGENTIC_CONTAINER_IMAGE: ${AGENTIC_CONTAINER_IMAGE:-eclipse-temurin:25-jre}
       SPEC_QUEUE_RUNNER_ENABLED: ${SPEC_QUEUE_RUNNER_ENABLED:-true}
       SPEC_QUEUE_POLL_INTERVAL: ${SPEC_QUEUE_POLL_INTERVAL:-PT20S}
+      # ControlTower assistant: embabel (agent workflows) or demo (deterministic, no LLM). The frontend
+      # repository's reduced e2e stack starts with demo so its ControlTower spec is deterministic.
+      CONTROLTOWER_ASSISTANT_MODE: ${CONTROLTOWER_ASSISTANT_MODE:-embabel}
       SPEC_QUEUE_RUNNER_TOKEN_SECRET: *spec-queue-runner-secret
       # A job waits for its whole workflow run; four agents on the local Ollama model with git tool calls
       # take well over the 600 s service default.
