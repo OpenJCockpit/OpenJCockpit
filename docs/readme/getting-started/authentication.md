@@ -71,18 +71,11 @@ clients used between services, all with local-only secrets from `.env.example` /
 `openjcockpit-agent-service` also gets the audience `openjcockpit-git-mcp`, for its direct MCP client. Only
 these two clients may call `git-mcp-server` when it runs with `KEYCLOAK_ENABLED=true`. See
 [git-mcp-server incoming authentication](../../../services/git-mcp-server/README.md).
-| `openjcontroltower-service` | OpenJControlTower | Enqueues dispatched specs in the spec queue. Its service account holds `openjcockpit-operator`. Seeded only when `CONTROLTOWER_CLIENT_SECRET` is set. |
 
-### OpenJControlTower backend
+### ControlTower
 
-OpenJControlTower is a separate backend that the dashboard reaches through its own upstream
-(`/controltower-api/`). It has no realm of its own: it validates the Cockpit realm's tokens and reuses the
-existing roles (`openjcockpit-viewer` reads, `openjcockpit-operator` or `-admin` writes, `-admin` changes
-settings). Because it checks `aud`, the seed adds the audience `openjcontroltower` to the access tokens of the
-`openjcockpit` client: through a protocol mapper in the realm import file for new realms, and through
-`keycloak-service-clients.sh` for existing realms. Operators run the ControlTower backend on host port `9180`
-(`CONTROLTOWER_UPSTREAM` on the dashboard) and point its `KEYCLOAK_ISSUER_URI` / `KEYCLOAK_JWKS_URI` at the
-`openjcockpit` realm and `COCKPIT_TOKEN_URI` / `COCKPIT_CLIENT_ID` at `openjcontroltower-service`.
+ControlTower runs inside `ai-control-service` and uses its roles and project access; it needs no client or
+audience of its own. See [ControlTower](../workflows/controltower.md).
 
 The spec queue runner is not a Keycloak identity; it uses a short-lived HS256 token. See
 [Spec queue](../workflows/spec-queue.md#the-openjcockpit-admin-role).

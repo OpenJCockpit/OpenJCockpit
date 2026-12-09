@@ -5,6 +5,10 @@ dist/
 # Frontend CI checkout (the e2e workflow checks the OpenJCockpit-frontend repo out here)
 .frontend/
 
+# Playwright output from running the frontend e2e suite here: storage state, traces and reports hold live
+# Keycloak session cookies and bearer tokens. The suite itself lives in the OpenJCockpit-frontend repository.
+frontend/e2e/
+
 # Agent runtime CI checkout (backend CI checks the OpenJCockpit-Agent-Runtime repo out here)
 .agent-runtime/
 

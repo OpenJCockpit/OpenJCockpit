@@ -9,6 +9,7 @@ import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
 import nl.metafactory.aicontrol.client.WorkflowStartResponseDto;
 import nl.metafactory.aicontrol.generated.api.WorkflowApi;
 import nl.metafactory.aicontrol.model.ApiErrorResponse;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
 import nl.metafactory.aicontrol.service.ProjectWorkflowRunService;
 import nl.metafactory.aicontrol.service.WorkflowStartEnrichmentService;
 import nl.metafactory.aicontrol.specqueue.app.SpecQueueActiveItemGuard;
@@ -32,14 +33,17 @@ public class WorkflowController implements WorkflowApi {
     private final ProjectWorkflowRunService projectRuns;
     // Lazy so @WebMvcTest slices without component scan still construct this controller.
     private final ObjectProvider<SpecQueueActiveItemGuard> activeItemGuard;
+    private final ProjectAccessPolicy accessPolicy;
 
     public WorkflowController(EmbabelAgentClient client, WorkflowStartEnrichmentService startEnrichment,
                               ProjectWorkflowRunService projectRuns,
-                              ObjectProvider<SpecQueueActiveItemGuard> activeItemGuard) {
+                              ObjectProvider<SpecQueueActiveItemGuard> activeItemGuard,
+                              ProjectAccessPolicy accessPolicy) {
         this.client = client;
         this.startEnrichment = startEnrichment;
         this.projectRuns = projectRuns;
         this.activeItemGuard = activeItemGuard;
+        this.accessPolicy = accessPolicy;
     }
 
     // NOTE: operationId "list" is a reserved word for the spring generator template
@@ -91,6 +95,7 @@ public class WorkflowController implements WorkflowApi {
         WorkflowStartInputDto safe = WorkflowStartInputs.validateCallerBaseBranch(
                 WorkflowStartInputs.withoutServerOnlyFields(requestedInput));
         UUID projectId = parseProjectId(safe.projectId());
+        accessPolicy.requireAccess(projectId);
         activeItemGuard.ifAvailable(guard -> guard.assertNoActiveItem(projectId));
         WorkflowStartInputDto enriched = startEnrichment.enrich(safe);
         // A run on a project works in a git workspace shared by all its agents (branch per run, checkpoint

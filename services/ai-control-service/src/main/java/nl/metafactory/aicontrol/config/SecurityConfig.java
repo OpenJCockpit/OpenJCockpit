@@ -1,5 +1,7 @@
 package nl.metafactory.aicontrol.config;
 
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
+import nl.metafactory.aicontrol.projectaccess.web.ProjectAccessFilter;
 import nl.metafactory.common.security.KeycloakRealmRoleConverter;
 import nl.metafactory.common.security.ResourceServerSecurityConfig;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -12,6 +14,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import static nl.metafactory.common.security.OpenJCockpitRoles.ADMIN;
@@ -28,7 +31,9 @@ import static org.springframework.http.HttpMethod.PUT;
  * Role-based, deny-by-default authorisation of the dashboard API. Every route is mapped explicitly to
  * the least role that may call it ({@code OpenJCockpitRoles}; the role hierarchy makes admin imply
  * every role and operator/approver imply viewer). Anything not mapped, including a newly added endpoint,
- * is denied until it is added here. See docs/readme/governance/authorization-model.md. Active unless
+ * is denied until it is added here. On top of the role, {@link ProjectAccessFilter} limits every
+ * {@code /api/projects/{projectId}/**} route to administrators and the accounts linked to that project.
+ * See docs/readme/governance/authorization-model.md. Active unless
  * {@code ENABLE_KEYCLOAK=false} ({@link KeycloakDisabledSecurityConfig}).
  */
 @Configuration
@@ -61,18 +66,25 @@ public class SecurityConfig {
             "/api/workflow-executions/*/decision-logs",
             "/api/workflow-groups", "/api/workflow-groups/*",
             "/api/opa-config", "/api/opa-config/health",
-            "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services"};
+            "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services",
+            "/api/discovery-templates", "/api/discovery-spec-templates",
+            "/api/projects/*/discovery/interviews", "/api/projects/*/discovery/interviews/*",
+            "/api/projects/*/discovery/specs", "/api/projects/*/discovery/graph",
+            "/api/projects/*/discovery/dispatch-proposal"};
 
     private final CorsConfigurationSource corsConfigurationSource;
+    private final ProjectAccessPolicy projectAccessPolicy;
 
-    public SecurityConfig(CorsConfigurationSource corsConfigurationSource) {
+    public SecurityConfig(CorsConfigurationSource corsConfigurationSource, ProjectAccessPolicy projectAccessPolicy) {
         this.corsConfigurationSource = corsConfigurationSource;
+        this.projectAccessPolicy = projectAccessPolicy;
     }
 
     @Bean
     @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.cors(cors -> cors.configurationSource(corsConfigurationSource));
+        http.addFilterAfter(new ProjectAccessFilter(projectAccessPolicy), AuthorizationFilter.class);
         return ResourceServerSecurityConfig.buildApiChain(http, new KeycloakRealmRoleConverter(),
                 SecurityConfig::authorizationRules);
     }
@@ -85,6 +97,9 @@ public class SecurityConfig {
         // ── admin: platform and project administration ──────────────────────────────
         auth.requestMatchers("/actuator/**").hasRole(ADMIN)
                 .requestMatchers("/api/projects/*/git-credentials").hasRole(ADMIN)
+                .requestMatchers(GET, "/api/projects/*/account-links").hasRole(ADMIN)
+                .requestMatchers(POST, "/api/projects/*/account-links").hasRole(ADMIN)
+                .requestMatchers(DELETE, "/api/projects/*/account-links/*").hasRole(ADMIN)
                 .requestMatchers(POST, "/api/projects").hasRole(ADMIN)
                 // Makes the server contact a caller-supplied host: admin only, whatever the per-project check needs.
                 .requestMatchers(POST, "/api/projects/git-check").hasRole(ADMIN)
@@ -121,7 +136,16 @@ public class SecurityConfig {
                         "/api/projects/*/spec-queue/resume").hasRole(OPERATOR)
                 .requestMatchers(PATCH, "/api/projects/*/spec-queue/items/*").hasRole(OPERATOR)
                 .requestMatchers(DELETE, "/api/projects/*/spec-queue/items/*").hasRole(OPERATOR)
-                .requestMatchers(PUT, "/api/projects/*/spec-queue/order").hasRole(OPERATOR);
+                .requestMatchers(PUT, "/api/projects/*/spec-queue/order").hasRole(OPERATOR)
+                // ControlTower: interview templates, interviews, spec generation, approval and dispatch.
+                .requestMatchers(POST, "/api/discovery-templates", "/api/discovery-spec-templates").hasRole(OPERATOR)
+                .requestMatchers(PUT, "/api/discovery-templates/*").hasRole(OPERATOR)
+                .requestMatchers(DELETE, "/api/discovery-templates/*").hasRole(OPERATOR)
+                .requestMatchers(POST, "/api/projects/*/discovery/interviews",
+                        "/api/projects/*/discovery/interviews/*/answers",
+                        "/api/projects/*/discovery/interviews/*/generate",
+                        "/api/projects/*/discovery/specs/*/approve",
+                        "/api/projects/*/discovery/dispatch").hasRole(OPERATOR);
 
         // ── viewer: read-only ───────────────────────────────────────────────────────
         // Listed one by one (no /api/** wildcard), so a new read endpoint is denied until it is added here.

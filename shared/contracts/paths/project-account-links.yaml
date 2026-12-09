@@ -1,0 +1,84 @@
+projectAccountLinks:
+  get:
+    tags:
+      - ProjectAccountLink
+    operationId: listProjectAccountLinks
+    summary: List the IAM accounts linked to a project (admin only)
+    parameters:
+      - $ref: '../schemas/common.yaml#/parameters/ProjectIdPathParam'
+    responses:
+      '200':
+        description: Linked accounts, oldest assignment first
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/project.yaml#/ProjectAccountLinkDto'
+      '404':
+        description: Project not found
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+  post:
+    tags:
+      - ProjectAccountLink
+    operationId: assignProjectAccount
+    summary: Link an IAM account (token subject) to a project (admin only)
+    parameters:
+      - $ref: '../schemas/common.yaml#/parameters/ProjectIdPathParam'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../schemas/project.yaml#/ProjectAccountLinkRequest'
+    responses:
+      '201':
+        description: Account linked
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/project.yaml#/ProjectAccountLinkDto'
+      '400':
+        description: Invalid account id
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '404':
+        description: Project not found
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: Account already linked to the project
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+
+projectAccountLink:
+  delete:
+    tags:
+      - ProjectAccountLink
+    operationId: revokeProjectAccount
+    summary: Remove the link between an IAM account and a project (admin only)
+    parameters:
+      - $ref: '../schemas/common.yaml#/parameters/ProjectIdPathParam'
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+    responses:
+      '204':
+        description: Link removed
+      '404':
+        description: Project not found, or the account is not linked to it
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'

@@ -138,6 +138,25 @@ openjcockpit:
       # Never enable this in a deployed environment. It exists solely so this feature can be
       # exercised locally against a dev/test-only marketplace double (BR-14).
       allow-private-addresses: ${SKILLS_MARKETPLACE_ALLOW_PRIVATE_EGRESS:false}
+  # ControlTower: interview-first discovery that turns interviews into small, dependency-aware specs
+  # (docs/readme/workflows/controltower.md).
+  controltower:
+    # The workflow written into generated specs when a generation request names none.
+    default-workflow-id: ${CONTROLTOWER_DEFAULT_WORKFLOW_ID:wf-spec-implement}
+    max-specs-per-generation: ${CONTROLTOWER_MAX_SPECS_PER_GENERATION:6}
+    assistant:
+      # embabel: the agent workflows below (agents/controltower); demo: deterministic, no LLM, illustrative specs.
+      mode: ${CONTROLTOWER_ASSISTANT_MODE:embabel}
+      assess-workflow-id: ${CONTROLTOWER_ASSESS_WORKFLOW_ID:wf-discovery-assess}
+      decompose-workflow-id: ${CONTROLTOWER_DECOMPOSE_WORKFLOW_ID:wf-discovery-decompose}
+      run-timeout: ${CONTROLTOWER_ASSISTANT_RUN_TIMEOUT:PT30M}
+    ranking:
+      # deterministic, or laya / jev (sends each ready spec's title and first 1200 characters to that API).
+      provider: ${CONTROLTOWER_RANKING_PROVIDER:deterministic}
+      endpoint: ${CONTROLTOWER_RANKING_ENDPOINT:https://api.laya.studio/v1/systemone}
+      api-key: ${CONTROLTOWER_RANKING_API_KEY:}
+      connect-timeout: ${CONTROLTOWER_RANKING_CONNECT_TIMEOUT:PT5S}
+      read-timeout: ${CONTROLTOWER_RANKING_READ_TIMEOUT:PT30S}
   spec-queue:
     runner:
       enabled: ${SPEC_QUEUE_RUNNER_ENABLED:true}

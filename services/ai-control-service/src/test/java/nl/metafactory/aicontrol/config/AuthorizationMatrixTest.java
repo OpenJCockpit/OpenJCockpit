@@ -1,11 +1,14 @@
 package nl.metafactory.aicontrol.config;
 
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
+import nl.metafactory.aicontrol.projectaccess.persistence.ProjectAccountLinkRepository;
 import nl.metafactory.common.security.KeycloakRealmRoleConverter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -123,6 +126,9 @@ class AuthorizationMatrixTest {
             e(GET, "/api/projects/{id}/git-credentials", ADMIN),
             e(POST, "/api/projects/{id}/git-credentials", ADMIN),
             e(DELETE, "/api/projects/{id}/git-credentials", ADMIN),
+            e(GET, "/api/projects/{id}/account-links", ADMIN),
+            e(POST, "/api/projects/{id}/account-links", ADMIN),
+            e(DELETE, "/api/projects/{id}/account-links/{accountId}", ADMIN),
             // specs and spec queue
             e(GET, "/api/projects/{projectId}/spec-files", VIEWER),
             e(PUT, "/api/projects/{projectId}/spec-files", OPERATOR),
@@ -135,6 +141,23 @@ class AuthorizationMatrixTest {
             e(POST, "/api/projects/{projectId}/spec-queue/items/{itemId}/retry", OPERATOR),
             e(POST, "/api/projects/{projectId}/spec-queue/items/{itemId}/skip", OPERATOR),
             e(PUT, "/api/projects/{projectId}/spec-queue/order", OPERATOR),
+            // ControlTower (discovery)
+            e(GET, "/api/discovery-templates", VIEWER),
+            e(POST, "/api/discovery-templates", OPERATOR),
+            e(PUT, "/api/discovery-templates/{templateId}", OPERATOR),
+            e(DELETE, "/api/discovery-templates/{templateId}", OPERATOR),
+            e(GET, "/api/discovery-spec-templates", VIEWER),
+            e(POST, "/api/discovery-spec-templates", OPERATOR),
+            e(GET, "/api/projects/{projectId}/discovery/interviews", VIEWER),
+            e(POST, "/api/projects/{projectId}/discovery/interviews", OPERATOR),
+            e(GET, "/api/projects/{projectId}/discovery/interviews/{interviewId}", VIEWER),
+            e(POST, "/api/projects/{projectId}/discovery/interviews/{interviewId}/answers", OPERATOR),
+            e(POST, "/api/projects/{projectId}/discovery/interviews/{interviewId}/generate", OPERATOR),
+            e(GET, "/api/projects/{projectId}/discovery/specs", VIEWER),
+            e(POST, "/api/projects/{projectId}/discovery/specs/{specId}/approve", OPERATOR),
+            e(GET, "/api/projects/{projectId}/discovery/graph", VIEWER),
+            e(GET, "/api/projects/{projectId}/discovery/dispatch-proposal", VIEWER),
+            e(POST, "/api/projects/{projectId}/discovery/dispatch", OPERATOR),
             e(POST, "/api/projects/{projectId}/spec-queue/pause", OPERATOR),
             e(POST, "/api/projects/{projectId}/spec-queue/resume", OPERATOR),
             e(GET, "/api/projects/{projectId}/spec-queue/settings", VIEWER),
@@ -233,6 +256,11 @@ class AuthorizationMatrixTest {
             var source = new UrlBasedCorsConfigurationSource();
             source.registerCorsConfiguration("/**", new CorsConfiguration());
             return source;
+        }
+
+        @Bean
+        ProjectAccessPolicy projectAccessPolicy() {
+            return new ProjectAccessPolicy(Mockito.mock(ProjectAccountLinkRepository.class));
         }
 
         @Bean

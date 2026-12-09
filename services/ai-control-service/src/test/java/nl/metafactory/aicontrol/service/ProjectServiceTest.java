@@ -3,6 +3,7 @@ package nl.metafactory.aicontrol.service;
 import nl.metafactory.aicontrol.model.GitStatus;
 import nl.metafactory.aicontrol.model.Project;
 import nl.metafactory.aicontrol.model.ProjectRequest;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessScope;
 import nl.metafactory.aicontrol.repository.ProjectGitCredentialRepository;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,11 +44,23 @@ class ProjectServiceTest {
         when(repository.findAllByActiveOrderByNameAsc((short) 1))
                 .thenReturn(List.of(project(UUID.randomUUID(), "Alpha", (short) 1)));
 
-        var result = service.listActive();
+        var result = service.listActive(ProjectAccessScope.unrestricted());
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).name()).isEqualTo("Alpha");
         assertThat(result.get(0).active()).isEqualTo((short) 1);
+    }
+
+    @Test
+    void listsOnlyProjectsWithinTheCallersScope() {
+        var visible = project(UUID.randomUUID(), "Visible", (short) 1);
+        var hidden = project(UUID.randomUUID(), "Hidden", (short) 1);
+        when(repository.findAllByActiveOrderByNameAsc((short) 1)).thenReturn(List.of(hidden, visible));
+        when(repository.findAllByOrderByNameAsc()).thenReturn(List.of(hidden, visible));
+        var scope = ProjectAccessScope.limitedTo(Set.of(visible.getId()));
+
+        assertThat(service.listActive(scope)).extracting("name").containsExactly("Visible");
+        assertThat(service.listAll(scope)).extracting("name").containsExactly("Visible");
     }
 
     @Test
@@ -55,7 +69,7 @@ class ProjectServiceTest {
         var inactive = project(UUID.randomUUID(), "Beta", (short) 0);
         when(repository.findAllByOrderByNameAsc()).thenReturn(List.of(active, inactive));
 
-        var result = service.listAll();
+        var result = service.listAll(ProjectAccessScope.unrestricted());
 
         assertThat(result).hasSize(2);
     }

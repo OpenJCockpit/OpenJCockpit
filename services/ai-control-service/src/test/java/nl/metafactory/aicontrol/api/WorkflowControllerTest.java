@@ -11,6 +11,7 @@ import nl.metafactory.aicontrol.client.WorkflowGroupDto;
 import nl.metafactory.aicontrol.client.WorkflowImportResultDto;
 import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
 import nl.metafactory.aicontrol.client.WorkflowStartResponseDto;
+import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
 import nl.metafactory.aicontrol.service.ProjectWorkflowRunService;
 import nl.metafactory.aicontrol.service.WorkflowStartEnrichmentService;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
 import java.util.List;
+import org.springframework.security.access.AccessDeniedException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,6 +45,7 @@ class WorkflowControllerTest {
     @MockitoBean EmbabelAgentClient client;
     @MockitoBean WorkflowStartEnrichmentService startEnrichment;
     @MockitoBean ProjectWorkflowRunService projectRuns;
+    @MockitoBean ProjectAccessPolicy accessPolicy;
 
     @org.junit.jupiter.api.BeforeEach
     void passThroughEnrichment() {
@@ -157,6 +160,20 @@ class WorkflowControllerTest {
                 .andExpect(jsonPath("$.executionId").value("run-1"));
 
         verify(client).startWorkflow("wf-1", WorkflowStartInputDto.empty());
+    }
+
+    @Test
+    void aStartOnAProjectTheCallerIsNotLinkedToIsDeniedBeforeAnythingRuns() throws Exception {
+        var input = new WorkflowStartInputDto(null, "spec-1.md", null, "11111111-2222-3333-4444-555555555555",
+                null, null, null);
+        org.mockito.Mockito.doThrow(new AccessDeniedException("No access")).when(accessPolicy)
+                .requireAccess(java.util.UUID.fromString("11111111-2222-3333-4444-555555555555"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> mockMvc.perform(post("/api/workflows/wf-1/start")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(input))))
+                .hasCauseInstanceOf(AccessDeniedException.class);
+        org.mockito.Mockito.verifyNoInteractions(client, projectRuns);
     }
 
     @Test

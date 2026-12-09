@@ -35,6 +35,10 @@ paths:
     $ref: 'paths/git-check.yaml#/gitStatus'
   /api/projects/{id}/git-credentials:
     $ref: 'paths/git-credentials.yaml#/gitCredentials'
+  /api/projects/{id}/account-links:
+    $ref: 'paths/project-account-links.yaml#/projectAccountLinks'
+  /api/projects/{id}/account-links/{accountId}:
+    $ref: 'paths/project-account-links.yaml#/projectAccountLink'
   /api/projects/{projectId}/spec-files:
     $ref: 'paths/project-spec.yaml#/specFiles'
   /api/projects/{projectId}/spec-init/status:
@@ -59,6 +63,30 @@ paths:
     $ref: 'paths/spec-queue.yaml#/specQueueResume'
   /api/projects/{projectId}/spec-queue/settings:
     $ref: 'paths/spec-queue.yaml#/specQueueSettings'
+  /api/discovery-templates:
+    $ref: 'paths/controltower.yaml#/discoveryTemplates'
+  /api/discovery-templates/{templateId}:
+    $ref: 'paths/controltower.yaml#/discoveryTemplate'
+  /api/discovery-spec-templates:
+    $ref: 'paths/controltower.yaml#/discoverySpecTemplates'
+  /api/projects/{projectId}/discovery/interviews:
+    $ref: 'paths/controltower.yaml#/discoveryInterviews'
+  /api/projects/{projectId}/discovery/interviews/{interviewId}:
+    $ref: 'paths/controltower.yaml#/discoveryInterview'
+  /api/projects/{projectId}/discovery/interviews/{interviewId}/answers:
+    $ref: 'paths/controltower.yaml#/discoveryInterviewAnswers'
+  /api/projects/{projectId}/discovery/interviews/{interviewId}/generate:
+    $ref: 'paths/controltower.yaml#/discoveryInterviewGenerate'
+  /api/projects/{projectId}/discovery/specs:
+    $ref: 'paths/controltower.yaml#/discoverySpecs'
+  /api/projects/{projectId}/discovery/specs/{specId}/approve:
+    $ref: 'paths/controltower.yaml#/discoverySpecApprove'
+  /api/projects/{projectId}/discovery/graph:
+    $ref: 'paths/controltower.yaml#/discoveryGraph'
+  /api/projects/{projectId}/discovery/dispatch-proposal:
+    $ref: 'paths/controltower.yaml#/discoveryDispatchProposal'
+  /api/projects/{projectId}/discovery/dispatch:
+    $ref: 'paths/controltower.yaml#/discoveryDispatch'
   /api/agent-runs/{runId}:
     $ref: 'paths/agents.yaml#/agentRunById'
   /api/agent-runs/{runId}/approval-gate:
@@ -222,6 +250,10 @@ components:
       $ref: 'schemas/project.yaml#/ProjectRequest'
     NewProjectFlagRequest:
       $ref: 'schemas/project.yaml#/NewProjectFlagRequest'
+    ProjectAccountLinkDto:
+      $ref: 'schemas/project.yaml#/ProjectAccountLinkDto'
+    ProjectAccountLinkRequest:
+      $ref: 'schemas/project.yaml#/ProjectAccountLinkRequest'
     ProjectHermesConfigDto:
       $ref: 'schemas/project.yaml#/ProjectHermesConfigDto'
     ProjectHermesConfigRequest:
@@ -376,6 +408,46 @@ components:
       $ref: 'schemas/spec-queue.yaml#/SpecQueuePollErrorDto'
     SpecQueueRunnerStatusDto:
       $ref: 'schemas/spec-queue.yaml#/SpecQueueRunnerStatusDto'
+    InterviewKind:
+      $ref: 'schemas/controltower.yaml#/InterviewKind'
+    InterviewStatus:
+      $ref: 'schemas/controltower.yaml#/InterviewStatus'
+    DiscoverySpecStatus:
+      $ref: 'schemas/controltower.yaml#/DiscoverySpecStatus'
+    DispatchResult:
+      $ref: 'schemas/controltower.yaml#/DispatchResult'
+    InterviewQuestionDto:
+      $ref: 'schemas/controltower.yaml#/InterviewQuestionDto'
+    InterviewTemplateDto:
+      $ref: 'schemas/controltower.yaml#/InterviewTemplateDto'
+    InterviewTemplateRequest:
+      $ref: 'schemas/controltower.yaml#/InterviewTemplateRequest'
+    DiscoverySpecTemplateDto:
+      $ref: 'schemas/controltower.yaml#/DiscoverySpecTemplateDto'
+    DiscoverySpecTemplateRequest:
+      $ref: 'schemas/controltower.yaml#/DiscoverySpecTemplateRequest'
+    InterviewAnswerDto:
+      $ref: 'schemas/controltower.yaml#/InterviewAnswerDto'
+    InterviewDto:
+      $ref: 'schemas/controltower.yaml#/InterviewDto'
+    InterviewStartRequest:
+      $ref: 'schemas/controltower.yaml#/InterviewStartRequest'
+    InterviewAnswerRequest:
+      $ref: 'schemas/controltower.yaml#/InterviewAnswerRequest'
+    DiscoverySpecGenerationRequest:
+      $ref: 'schemas/controltower.yaml#/DiscoverySpecGenerationRequest'
+    DiscoverySpecDto:
+      $ref: 'schemas/controltower.yaml#/DiscoverySpecDto'
+    DiscoveryGraphNodeDto:
+      $ref: 'schemas/controltower.yaml#/DiscoveryGraphNodeDto'
+    DiscoveryGraphDto:
+      $ref: 'schemas/controltower.yaml#/DiscoveryGraphDto'
+    DispatchProposalItemDto:
+      $ref: 'schemas/controltower.yaml#/DispatchProposalItemDto'
+    DiscoveryDispatchRequest:
+      $ref: 'schemas/controltower.yaml#/DiscoveryDispatchRequest'
+    DispatchOutcomeDto:
+      $ref: 'schemas/controltower.yaml#/DispatchOutcomeDto'
     ApiErrorResponse:
       $ref: 'schemas/common.yaml#/ApiErrorResponse'
     SkillCatalogDto:

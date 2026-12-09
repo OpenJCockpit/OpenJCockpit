@@ -3,14 +3,14 @@
 # parallel builds each fetch the full dependency set). Without it this empty stage is used.
 FROM scratch AS maven-repository
 
-FROM --platform=$BUILDPLATFORM maven:3.10-eclipse-temurin-25@sha256:b5f7a0e2a3a55252ff2f5cd57c8be29c4c7d857cddcbfbcf43fb990b84040022 AS build
+FROM --platform=$BUILDPLATFORM maven:3.10-eclipse-temurin-25@sha256:b4410cb65ff3657c711920266bb61a6aa66604e844a60de1524410bf90c30a3e AS build
 WORKDIR /workspace
 COPY . .
 RUN --mount=type=bind,from=maven-repository,target=/maven-repository \
     --mount=type=cache,target=/root/.m2/repository \
     mvn -pl services/git-mcp-server -am package -DskipTests --no-transfer-progress -Dmaven.repo.local.tail=/maven-repository
 
-FROM eclipse-temurin:25-jre@sha256:4ed132f6832e9804b123e89a849a7b4502756ae64a4ee08ebab939d9d5d0a9fa
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
 WORKDIR /app
 # Unprivileged user (same UID as embabel-agent-runtime). The only writable places are /tmp and the
 # data directories below, which are created here so fresh volumes inherit the ownership.

@@ -20,10 +20,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Upload and deploy are separate jobs, as in GitHub's Pages starter workflows. deploy-pages looks the artifact up
+  # by name, and an artifact can take a few seconds to appear in that listing after upload: in one job the lookup
+  # runs ~300 ms later and intermittently finds nothing (actions/deploy-pages#451). A separate job starts well after
+  # the listing caught up, and a failed deploy can be re-run on its own without uploading a duplicate artifact.
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,6 +41,13 @@ jobs:
         with:
           path: docs-site
 
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

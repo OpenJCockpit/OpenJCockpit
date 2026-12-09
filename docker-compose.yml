@@ -58,7 +58,7 @@ services:
     restart: "no"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     container_name: openjcockpit-keycloak
     restart: unless-stopped
     command: ["start-dev", "--import-realm"]
@@ -172,7 +172,7 @@ services:
   # only route embabel-agent-runtime takes to the local model (BR-13: OpenAI is NOT
   # proxied). Host port 4100 -- LiteLLM's conventional 4000 collides with the frontend dashboard (OpenJCockpit-frontend).
   litellm:
-    image: ghcr.io/berriai/litellm:1.111.1@sha256:83ead050a8e93842f3468a6cad3c43a0abb267915cdc84a0db8354cfd42dfd7c
+    image: ghcr.io/berriai/litellm:1.113.0@sha256:fa0193a7d76e0c23df25d7dc1012724a18e833267242572001a7b470f4e1c982
     container_name: openjcockpit-litellm
     restart: unless-stopped
     ports:
@@ -282,7 +282,7 @@ services:
   #   AGENTIC_CONTAINER_ENABLED=true docker compose --profile docker-jobs up
   # Nothing executes in the job container yet, so the default stack runs without it.
   docker-socat:
-    image: alpine/socat@sha256:c95c67c1b4860a195bb2ea1351cb8388e1ec1bf4636633ccac7e0d19661ed5fe
+    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
     container_name: openjcockpit-docker-socat
     profiles: ["docker-jobs"]
     restart: unless-stopped
@@ -321,6 +321,9 @@ services:
       AGENTIC_CONTAINER_IMAGE: ${AGENTIC_CONTAINER_IMAGE:-eclipse-temurin:25-jre}
       SPEC_QUEUE_RUNNER_ENABLED: ${SPEC_QUEUE_RUNNER_ENABLED:-true}
       SPEC_QUEUE_POLL_INTERVAL: ${SPEC_QUEUE_POLL_INTERVAL:-PT20S}
+      # ControlTower assistant: embabel (agent workflows) or demo (deterministic, no LLM). The frontend
+      # repository's reduced e2e stack starts with demo so its ControlTower spec is deterministic.
+      CONTROLTOWER_ASSISTANT_MODE: ${CONTROLTOWER_ASSISTANT_MODE:-embabel}
       SPEC_QUEUE_RUNNER_TOKEN_SECRET: *spec-queue-runner-secret
       # A job waits for its whole workflow run; four agents on the local Ollama model with git tool calls
       # take well over the 600 s service default.
@@ -438,7 +441,7 @@ services:
   # changing EMBABEL_AGENT_SERVICE_BASE_URL / A2A_PUBLIC_BASE_URL (and the LiteLLM agent URLs) only.
   # Pulled as the released image of the OpenJCockpit-Agent-Runtime repository (GitHub Packages).
   embabel-agent-runtime:
-    image: ghcr.io/openjcockpit/embabel-agent-runtime:v0.1.11@sha256:ecb76816b882a78cf99dc976c191ef54b6ecbe2d7406d702e96514d2783a960f
+    image: ghcr.io/openjcockpit/embabel-agent-runtime:v0.1.12@sha256:4f3da6f469f9d3b9ea7443ae70e889b9533ce1b3ff0fcbedf015b4b2448b6921
     container_name: openjcockpit-embabel-runtime
     restart: unless-stopped
     ports:

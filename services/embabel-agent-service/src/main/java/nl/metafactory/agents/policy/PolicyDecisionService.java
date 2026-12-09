@@ -26,4 +26,16 @@ public interface PolicyDecisionService {
     PolicyDecision canAcceptHermesSignal(PolicyDecisionContext context);
 
     PolicyDecision canContinueWorkflowStep(PolicyDecisionContext context);
+
+    /**
+     * A governed ControlTower (discovery) step that ai-control-service performs outside any workflow run, such
+     * as approving a generated spec or dispatching ready specs to the spec queue.
+     *
+     * @param action one of {@link #DISCOVERY_ACTIONS}
+     * @throws IllegalArgumentException for any other action
+     */
+    PolicyDecision canPerformDiscoveryAction(String action, PolicyDecisionContext context);
+
+    /** The discovery actions {@link #canPerformDiscoveryAction} accepts. */
+    java.util.Set<String> DISCOVERY_ACTIONS = java.util.Set.of("discovery.spec.approve", "discovery.queue.dispatch");
 }
