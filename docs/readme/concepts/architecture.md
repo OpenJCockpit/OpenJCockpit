@@ -1,6 +1,8 @@
 # Architecture
 
-OpenJCockpit is a set of Java services and a React dashboard, run together with Docker Compose. The
+OpenJCockpit is a set of Java services and a React dashboard. Locally they run together with Docker
+Compose (`docker-compose.yml`); production deployments use the Kubernetes or VM/VPS profiles under
+[`deploy/`](../../../deploy/README.md) (see the [Production runbook](../operations/production-runbook.md)). The
 design separates **orchestration** (workflows and agent management), **agent execution** (the Embabel
 runtime), **control** (projects, credentials, queues, jobs), **tools** (Git via MCP), **model access** (a
 LiteLLM gateway), **policy** (OPA) and **identity** (Keycloak).
@@ -28,6 +30,11 @@ flowchart TB
     G -- "workspace credentials" --> AC
     AC & EA & L & K --> P[("PostgreSQL")]
 ```
+
+The ports are the host ports of the local development stack. The production profiles publish only the
+dashboard and Keycloak through an ingress (Kubernetes) or Caddy on 80/443 (VM/VPS), keep every other service
+on an internal network, and serve actuator endpoints on a separate management port (9090). The model
+endpoint is any Ollama-compatible server you configure (`OLLAMA_BASE_URL`), not necessarily on the host.
 
 ## Components
 
