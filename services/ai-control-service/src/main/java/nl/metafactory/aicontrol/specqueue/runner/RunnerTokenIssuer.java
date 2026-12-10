@@ -25,6 +25,22 @@ public class RunnerTokenIssuer {
 
     public static final String RUNNER_SUBJECT = "spec-queue-runner";
 
+    /** Claim with the {@code sub} of the user a runner call is made for (the user who queued the item). */
+    public static final String ON_BEHALF_OF_SUBJECT_CLAIM = "on_behalf_of_sub";
+
+    /** Claim with the username of the user a runner call is made for. */
+    public static final String ON_BEHALF_OF_USERNAME_CLAIM = "on_behalf_of_username";
+
+    /** The user a runner call acts for; the runner stays the authenticated caller. */
+    public record OnBehalfOf(String subject, String username) {
+
+        public OnBehalfOf {
+            if (subject == null || subject.isBlank()) {
+                throw new IllegalArgumentException("on-behalf-of needs a subject");
+            }
+        }
+    }
+
     private final SpecQueueProperties.Token config;
     private final Clock clock;
 
@@ -43,11 +59,16 @@ public class RunnerTokenIssuer {
     }
 
     public String issueToken() {
+        return issueToken(null);
+    }
+
+    /** A runner token; with {@code onBehalfOf} it also names the user the call is made for. */
+    public String issueToken(OnBehalfOf onBehalfOf) {
         if (!config.isConfigured()) {
             throw new RunnerIdentityUnconfiguredException();
         }
         Instant iat = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder builder = new JWTClaimsSet.Builder()
                 .issuer(config.getIssuer())
                 .audience(List.of(config.getAudience()))
                 .subject(RUNNER_SUBJECT)
@@ -55,8 +76,14 @@ public class RunnerTokenIssuer {
                 .claim("scope", RUNNER_SUBJECT)
                 .jwtID(UUID.randomUUID().toString())
                 .issueTime(Date.from(iat))
-                .expirationTime(Date.from(iat.plus(config.getTtl())))
-                .build();
+                .expirationTime(Date.from(iat.plus(config.getTtl())));
+        if (onBehalfOf != null) {
+            builder.claim(ON_BEHALF_OF_SUBJECT_CLAIM, onBehalfOf.subject());
+            if (onBehalfOf.username() != null && !onBehalfOf.username().isBlank()) {
+                builder.claim(ON_BEHALF_OF_USERNAME_CLAIM, onBehalfOf.username());
+            }
+        }
+        JWTClaimsSet claims = builder.build();
         try {
             SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
             jwt.sign(new MACSigner(new SecretKeySpec(

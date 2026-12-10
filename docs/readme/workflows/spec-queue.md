@@ -19,6 +19,23 @@ reasons: [openjcockpit.github.io/OpenJCockpit](https://openjcockpit.github.io/Op
   pause/resume of the queue. A failed item halts the queue; retry or skip it (or remove it), then
   resume the queue.
 
+## Runs on behalf of the user who queued the item
+
+A queued item runs exactly like a dashboard start by the user who queued it:
+
+- On a project with a repository, `ai-control-service` prepares the same git workspace as for a dashboard
+  start (clone, run branch, job record with that user as `startedBy`) and has `embabel-agent-service` issue a
+  git-workspace ticket for that user. Workflows with `git_*` tools therefore run from the queue too.
+- The runner starts the run with its own token, which also names that user (`on_behalf_of_sub`,
+  `on_behalf_of_username`). `embabel-agent-service` honours these claims only on a runner token: the run's
+  initiator, `startedBy` and policy decisions are that user's.
+- Checkpoint commits and the final commit carry an `On-behalf-of: <username>` trailer. The commit author and the
+  push credentials stay the bot and the project's git credentials.
+- The logs show the user: `spec-queue.start` / `spec-queue.started` (`onBehalfOf=`) in ai-control-service,
+  `workflow.start.spec-queue` in embabel-agent-service.
+- If the workspace cannot be prepared (clone or ticket failure, no ai-control service identity), the item fails
+  with `PREFLIGHT_FAILED` (log `spec-queue.workspace-failed`) and the queue halts.
+
 ## Configuration
 
 | Variable | Default | Purpose |

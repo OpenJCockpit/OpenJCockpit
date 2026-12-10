@@ -31,6 +31,8 @@ import java.util.UUID;
  *   <li>embabel commits and pushes a checkpoint after every agent; ai-control makes the final commit and
  *       push when the run ends.</li>
  * </ol>
+ * The spec-queue runner uses the same workspace and ticket ({@link #bindToProjectWorkspace}) for the user who
+ * queued the item, and starts the run with its own runner token on that user's behalf.
  * Runs without a project (or with a project without repository) start as before, without a workspace.
  * Without Keycloak ({@code ENABLE_KEYCLOAK=false}) the ticket is requested without a service token.
  */
@@ -58,17 +60,59 @@ public class ProjectWorkflowRunService {
     }
 
     /**
+     * A git workspace prepared for one run and the start input that binds the run to it (the ticket). The
+     * run itself is not started yet: the caller starts it and then reports {@link #runStarted} or
+     * {@link #runNotStarted}.
+     */
+    public record BoundStart(GitWorkspaceJobService.PreparedWorkspace workspace, WorkflowStartInputDto input) {
+    }
+
+    /**
      * Starts {@code workflowId} on the input's project in a git workspace; empty when the input names no
      * project with a repository (the caller then starts a plain run). {@code selectedSpec} is the spec the
      * user picked (its name), recorded on the job.
      */
     public Optional<WorkflowStartResponseDto> startOnProjectWorkspace(String workflowId, String selectedSpec,
                                                                      WorkflowStartInputDto input) {
+        Optional<BoundStart> bound = bindToProjectWorkspace(workflowId, selectedSpec, input, CurrentUser.subject(),
+                CurrentUser.username());
+        if (bound.isEmpty()) {
+            return Optional.empty();
+        }
+
+        WorkflowStartResponseDto response;
+        try {
+            response = client.startWorkflow(workflowId, bound.get().input());
+        } catch (RuntimeException e) {
+            runNotStarted(bound.get(), e.getClass().getSimpleName());
+            throw e;
+        }
+        if (response == null || response.executionId() == null) {
+            runNotStarted(bound.get(), response == null ? null : response.message());
+            return Optional.ofNullable(response);
+        }
+        runStarted(bound.get(), workflowId, response.executionId());
+        GitWorkspaceJobService.PreparedWorkspace workspace = bound.get().workspace();
+        String message = (response.message() == null ? "Workflow started" : response.message())
+                + " — working on branch " + workspace.branch();
+        return Optional.of(new WorkflowStartResponseDto(response.workflowId(), response.executionId(), response.status(),
+                response.startedAt(), message));
+    }
+
+    /**
+     * Prepares the git workspace of a run of {@code workflowId} on the input's project and has embabel issue
+     * a ticket that only a start by {@code subject} can redeem; empty when the input names no project with a
+     * repository. {@code username} is recorded on the job as the user the run (and its commits) is for. Used
+     * for dashboard starts (the signed-in user) and spec-queue starts (the user who queued the item).
+     *
+     * @throws ResponseStatusException when the workspace cannot be prepared or the ticket not issued
+     */
+    public Optional<BoundStart> bindToProjectWorkspace(String workflowId, String selectedSpec, WorkflowStartInputDto input,
+                                                       String subject, String username) {
         Optional<Project> project = projectOf(input.projectId());
         if (project.isEmpty()) {
             return Optional.empty();
         }
-        String subject = CurrentUser.subject();
         if (subject == null || subject.isBlank() || UNKNOWN.equals(subject)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A workflow run on a project needs a signed-in user");
         }
@@ -77,7 +121,7 @@ public class ProjectWorkflowRunService {
         GitWorkspaceJobService.PreparedWorkspace workspace;
         try {
             workspace = jobs.prepareWorkflowRunWorkspace(project.get().getId(), workflowId, specRef(workflowId, selectedSpec),
-                    CurrentUser.username());
+                    username);
         } catch (GitWorkspaceException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "The project repository could not be prepared: " + e.getMessage());
@@ -92,25 +136,20 @@ public class ProjectWorkflowRunService {
             jobs.workflowRunNotStarted(workspace.jobId(), "the run could not be bound to its git workspace");
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The run could not be bound to its git workspace");
         }
+        return Optional.of(new BoundStart(workspace, input.withGitWorkspaceTicket(ticket)));
+    }
 
-        WorkflowStartResponseDto response;
-        try {
-            response = client.startWorkflow(workflowId, input.withGitWorkspaceTicket(ticket));
-        } catch (RuntimeException e) {
-            jobs.workflowRunNotStarted(workspace.jobId(), e.getClass().getSimpleName());
-            throw e;
-        }
-        if (response == null || response.executionId() == null) {
-            jobs.workflowRunNotStarted(workspace.jobId(), response == null ? null : response.message());
-            return Optional.ofNullable(response);
-        }
-        log.info("workflow.run.on-workspace workflowId={} runId={} job={} branch={}", workflowId, response.executionId(),
+    /** The bound run started: its job follows the run and makes the final commit and push when it ends. */
+    public void runStarted(BoundStart bound, String workflowId, String runId) {
+        GitWorkspaceJobService.PreparedWorkspace workspace = bound.workspace();
+        log.info("workflow.run.on-workspace workflowId={} runId={} job={} branch={}", workflowId, runId,
                 workspace.jobId(), workspace.branch());
-        jobs.finishWorkflowRunAsync(workspace, response.executionId());
-        String message = (response.message() == null ? "Workflow started" : response.message())
-                + " — working on branch " + workspace.branch();
-        return Optional.of(new WorkflowStartResponseDto(response.workflowId(), response.executionId(), response.status(),
-                response.startedAt(), message));
+        jobs.finishWorkflowRunAsync(workspace, runId);
+    }
+
+    /** The bound run did not start: its job ends, and so does the workspace's credential access. */
+    public void runNotStarted(BoundStart bound, String reason) {
+        jobs.workflowRunNotStarted(bound.workspace().jobId(), reason);
     }
 
     private Optional<Project> projectOf(String projectId) {

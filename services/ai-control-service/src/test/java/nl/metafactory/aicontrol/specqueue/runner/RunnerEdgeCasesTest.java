@@ -7,6 +7,7 @@ import nl.metafactory.aicontrol.model.Project;
 import nl.metafactory.aicontrol.model.SpecQueueFailureReason;
 import nl.metafactory.aicontrol.model.SpecQueueItemStatus;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
+import nl.metafactory.aicontrol.service.ProjectWorkflowRunService;
 import nl.metafactory.aicontrol.service.WorkflowPreflightService;
 import nl.metafactory.aicontrol.service.WorkflowStartEnrichmentService;
 import nl.metafactory.aicontrol.specqueue.domain.SpecQueueEventType;
@@ -58,6 +59,7 @@ class RunnerEdgeCasesTest {
     private final WorkflowPreflightService preflight = mock(WorkflowPreflightService.class);
     private final WorkflowStartEnrichmentService enrichment = mock(WorkflowStartEnrichmentService.class);
     private final ProjectRepository projects = mock(ProjectRepository.class);
+    private final ProjectWorkflowRunService projectRuns = mock(ProjectWorkflowRunService.class);
 
     @SuppressWarnings("unchecked")
     private RunnerStartStep startStep() {
@@ -67,7 +69,7 @@ class RunnerEdgeCasesTest {
         when(project.getName()).thenReturn("proj");
         when(projects.findById(projectId)).thenReturn(Optional.of(project));
         when(transitions.claimNextItem(projectId)).thenReturn(Optional.of(new StartClaim(projectId, itemId, "wf", "a.md")));
-        return new RunnerStartStep(transitions, binding, client, preflight, enrichment, projects,
+        return new RunnerStartStep(transitions, binding, client, preflight, enrichment, projects, projectRuns,
                 new SpecQueueProperties(), clock);
     }
 
@@ -77,7 +79,7 @@ class RunnerEdgeCasesTest {
         when(binding.validate("wf", "proj")).thenReturn(new RunnerBindingStep.Binding.Invalid());
         step.startNextItem(projectId);
         verify(transitions).failStart(projectId, itemId, SpecQueueFailureReason.WORKFLOW_INVALID, SpecQueueEventType.FAILED);
-        verify(client, never()).startWorkflow(any(), any());
+        verify(client, never()).startWorkflow(any(), any(), any());
     }
 
     @Test
@@ -86,7 +88,7 @@ class RunnerEdgeCasesTest {
         when(binding.validate("wf", "proj")).thenReturn(new RunnerBindingStep.Binding.Unavailable(FailureCode.UNAUTHORIZED));
         step.startNextItem(projectId);
         verify(transitions).revertStart(projectId, itemId, RunnerPollErrorCodes.EMBABEL_UNAUTHORIZED);
-        verify(client, never()).startWorkflow(any(), any());
+        verify(client, never()).startWorkflow(any(), any(), any());
     }
 
     @Test
@@ -96,7 +98,7 @@ class RunnerEdgeCasesTest {
         when(preflight.validateBeforeWorkflowStart(projectId))
                 .thenReturn(nl.metafactory.aicontrol.model.WorkflowPreflightResult.ok());
         when(enrichment.enrich(any())).thenReturn(WorkflowStartInputDto.empty());
-        when(client.startWorkflow(eq("wf"), any())).thenReturn(new StartResult.Started("run-9", "RUNNING", NOW));
+        when(client.startWorkflow(eq("wf"), any(), any())).thenReturn(new StartResult.Started("run-9", "RUNNING", NOW));
 
         when(transitions.recordStarted(projectId, itemId, "run-9", "RUNNING", NOW)).thenReturn(false);
         step.startNextItem(projectId);

@@ -290,7 +290,18 @@ public class GitWorkspaceJobService {
                "Job ID:     " + job.getId() + "\n" +
                "Spec:       " + spec + "\n" +
                "Branch:     " + job.getWorkingBranch() + "\n" +
-               "Timestamp:  " + Instant.now() + "\n";
+               "Timestamp:  " + Instant.now() + "\n" +
+               onBehalfOfTrailer(job.getStartedBy());
+    }
+
+    /**
+     * Git trailer naming the user the run's commits are made for: the user who started the run, or for a
+     * spec-queue run the user who queued the item. Empty without a user. Control characters are dropped so
+     * a username can never add lines to the message.
+     */
+    static String onBehalfOfTrailer(String user) {
+        String clean = user == null ? "" : user.replaceAll("\\p{Cntrl}", "").strip();
+        return clean.isEmpty() ? "" : "\nOn-behalf-of: " + clean + "\n";
     }
 
     private void deleteWorkspace(Path dir, UUID jobId) {

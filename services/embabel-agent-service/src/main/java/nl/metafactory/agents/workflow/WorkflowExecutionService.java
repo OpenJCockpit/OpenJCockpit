@@ -190,8 +190,8 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
         // Fail fast: a workflow that declares git tools cannot run without a bound git workspace.
         // Starting it unbound would only surface later as the runtime's "No git workspace is bound
         // to this run" error, by which point the agent has already begun hallucinating around
-        // unavailable tools. ai-control prepares the workspace and issues the ticket; any other
-        // start path (spec queue, A2A, workflow-orb child) is blocked here instead.
+        // unavailable tools. ai-control prepares the workspace and issues the ticket (dashboard starts
+        // and spec-queue starts); any other start path (A2A, workflow-orb child) is blocked here instead.
         if (gitWorkspace == null && requiresGitWorkspace(workflow)) {
             log.warn("Workflow {} start refused: git tools require a git workspace, but none is bound", workflowId);
             return new WorkflowStartResponse(workflowId, null, "BLOCKED", Instant.now(),

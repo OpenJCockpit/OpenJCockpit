@@ -74,9 +74,21 @@ public class EmbabelRunnerClient {
     }
 
     public StartResult startWorkflow(String workflowId, WorkflowStartInputDto input) {
+        return startWorkflow(workflowId, input, null);
+    }
+
+    /**
+     * Starts a run as the runner; with {@code onBehalfOf} the runner token names that user, so the agent
+     * service attributes the run (initiator, policy, started-by) to them.
+     */
+    public StartResult startWorkflow(String workflowId, WorkflowStartInputDto input, RunnerTokenIssuer.OnBehalfOf onBehalfOf) {
         Raw<WorkflowStartResponseDto> raw;
         try {
-            raw = exchange("startWorkflow", webClient.post().uri("/api/workflows/{id}/start", workflowId)
+            var request = webClient.post().uri("/api/workflows/{id}/start", workflowId);
+            if (onBehalfOf != null) {
+                request = request.attribute(RunnerTokenFilter.ON_BEHALF_OF, onBehalfOf);
+            }
+            raw = exchange("startWorkflow", request
                     .bodyValue(input != null ? input : WorkflowStartInputDto.empty()), WorkflowStartResponseDto.class);
         } catch (Failure f) {
             return switch (f.kind) {

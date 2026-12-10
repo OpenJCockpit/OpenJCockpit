@@ -16,7 +16,10 @@ import java.util.Optional;
  * When {@code preferred_username} is absent or blank, this falls back to the {@code sub} claim,
  * returning {@link Optional#empty()} only when neither claim is present/non-blank; it never
  * fabricates a placeholder value (unlike {@code ApprovalGateController}'s {@code "unknown"} fallback,
- * which this class intentionally does not copy). */
+ * which this class intentionally does not copy).
+ * <p>
+ * For a spec-queue runner token that names the user who queued the item ({@link SpecQueueOnBehalfOf}), that
+ * user's username is returned instead of the runner's. */
 @Component
 public class JwtCurrentUserProvider implements CurrentUserProvider {
 
@@ -25,6 +28,11 @@ public class JwtCurrentUserProvider implements CurrentUserProvider {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !(auth.getPrincipal() instanceof Jwt jwt)) {
             return Optional.empty();
+        }
+        // A spec-queue run is the run of the user who queued the item, not of the runner.
+        Optional<SpecQueueOnBehalfOf.User> onBehalfOf = SpecQueueOnBehalfOf.current();
+        if (onBehalfOf.isPresent()) {
+            return Optional.of(onBehalfOf.get().username());
         }
         String username = jwt.getClaimAsString("preferred_username");
         if (username != null && !username.isBlank()) {

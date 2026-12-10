@@ -57,6 +57,8 @@ class SpecQueueRunnerFlowTest {
     @MockitoBean GitHubPort gitHub;
     @MockitoBean WorkflowPreflightService preflight;
     @MockitoBean WorkflowStartEnrichmentService enrichment;
+    // Workspace preparation (clone, ticket) is covered by RunnerWorkspaceStartTest; here every start is plain.
+    @MockitoBean nl.metafactory.aicontrol.service.ProjectWorkflowRunService projectRuns;
 
     @Autowired SpecQueueRunner runner;
     @Autowired ProjectRepository projects;
@@ -124,7 +126,7 @@ class SpecQueueRunnerFlowTest {
     }
 
     private void started(String runId) {
-        when(embabel.startWorkflow(eq("wf"), any(WorkflowStartInputDto.class)))
+        when(embabel.startWorkflow(eq("wf"), any(WorkflowStartInputDto.class), any()))
                 .thenReturn(new StartResult.Started(runId, "RUNNING", Instant.now()));
     }
 
@@ -160,7 +162,7 @@ class SpecQueueRunnerFlowTest {
         assertThat(reload(second).getStatus()).isEqualTo(SpecQueueItemStatus.RUNNING);
         assertThat(eventTypes(first)).contains(SpecQueueEventType.SELECTED, SpecQueueEventType.STARTED,
                 SpecQueueEventType.RUN_FINISHED, SpecQueueEventType.COMPLETED_NO_CHANGES);
-        verify(embabel, times(2)).startWorkflow(eq("wf"), any());
+        verify(embabel, times(2)).startWorkflow(eq("wf"), any(), any());
         assertThat(state()).isEqualTo(SpecQueueState.ACTIVE);
     }
 
@@ -255,25 +257,25 @@ class SpecQueueRunnerFlowTest {
         assertThat(reload(second).getStatus()).isEqualTo(SpecQueueItemStatus.QUEUED);
         assertThat(state()).isEqualTo(SpecQueueState.HALTED);
         runner.tick();
-        verify(embabel, times(1)).startWorkflow(any(), any());
+        verify(embabel, times(1)).startWorkflow(any(), any(), any());
     }
 
     @Test
     void ambiguousStartFailsWithoutRetry() {
         var item = item("a.md", false);
-        when(embabel.startWorkflow(any(), any())).thenReturn(new StartResult.Ambiguous(EmbabelRunnerClient.AmbiguousReason.TIMEOUT));
+        when(embabel.startWorkflow(any(), any(), any())).thenReturn(new StartResult.Ambiguous(EmbabelRunnerClient.AmbiguousReason.TIMEOUT));
         runner.tick();
         runner.tick();
         assertThat(reload(item).getStatus()).isEqualTo(SpecQueueItemStatus.FAILED);
         assertThat(reload(item).getFailureReason()).isEqualTo(SpecQueueFailureReason.START_OUTCOME_UNKNOWN);
         assertThat(state()).isEqualTo(SpecQueueState.HALTED);
-        verify(embabel, times(1)).startWorkflow(any(), any());
+        verify(embabel, times(1)).startWorkflow(any(), any(), any());
     }
 
     @Test
     void rejectedStartRecordsStartRejectedEvent() {
         var item = item("a.md", false);
-        when(embabel.startWorkflow(any(), any())).thenReturn(new StartResult.Rejected(400, null));
+        when(embabel.startWorkflow(any(), any(), any())).thenReturn(new StartResult.Rejected(400, null));
         runner.tick();
         assertThat(reload(item).getFailureReason()).isEqualTo(SpecQueueFailureReason.START_REJECTED);
         assertThat(eventTypes(item)).contains(SpecQueueEventType.START_REJECTED);
@@ -284,7 +286,7 @@ class SpecQueueRunnerFlowTest {
     @Test
     void notSentRevertsToQueuedWithPollError() {
         var item = item("a.md", false);
-        when(embabel.startWorkflow(any(), any())).thenReturn(new StartResult.NotSent(EmbabelRunnerClient.NotSentReason.CONNECT_FAILED));
+        when(embabel.startWorkflow(any(), any(), any())).thenReturn(new StartResult.NotSent(EmbabelRunnerClient.NotSentReason.CONNECT_FAILED));
         runner.tick();
         assertThat(reload(item).getStatus()).isEqualTo(SpecQueueItemStatus.QUEUED);
         assertThat(reload(item).getStartClaimedAt()).isNull();
@@ -299,7 +301,7 @@ class SpecQueueRunnerFlowTest {
         when(preflight.validateBeforeWorkflowStart(any())).thenReturn(new WorkflowPreflightResult(false, List.of()));
         runner.tick();
         assertThat(reload(item).getFailureReason()).isEqualTo(SpecQueueFailureReason.PREFLIGHT_FAILED);
-        verify(embabel, never()).startWorkflow(any(), any());
+        verify(embabel, never()).startWorkflow(any(), any(), any());
     }
 
     @Test
@@ -310,7 +312,7 @@ class SpecQueueRunnerFlowTest {
         assertThat(reload(item).getStatus()).isEqualTo(SpecQueueItemStatus.QUEUED);
         assertThat(queues.findById(projectId).orElseThrow().getLastPollErrorCode()).isEqualTo("PREFLIGHT_UNAVAILABLE");
         assertThat(state()).isEqualTo(SpecQueueState.ACTIVE);
-        verify(embabel, never()).startWorkflow(any(), any());
+        verify(embabel, never()).startWorkflow(any(), any(), any());
     }
 
     @Test
@@ -343,7 +345,7 @@ class SpecQueueRunnerFlowTest {
         runner.tick();
         assertThat(reload(item).getStatus()).isEqualTo(SpecQueueItemStatus.FAILED);
         assertThat(reload(item).getFailureReason()).isEqualTo(SpecQueueFailureReason.START_OUTCOME_UNKNOWN);
-        verify(embabel, never()).startWorkflow(any(), any());
+        verify(embabel, never()).startWorkflow(any(), any(), any());
     }
 
     @Test
@@ -464,6 +466,6 @@ class SpecQueueRunnerFlowTest {
         });
         runner.tick();
         assertThat(reload(item).getStatus()).isEqualTo(SpecQueueItemStatus.QUEUED);
-        verify(embabel, never()).startWorkflow(any(), any());
+        verify(embabel, never()).startWorkflow(any(), any(), any());
     }
 }
