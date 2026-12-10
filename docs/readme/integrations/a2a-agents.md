@@ -56,6 +56,35 @@ call `a2a:` agents in workflows — stays in `embabel-agent-service`. See [Agent
 (host port 8091). Callers going through LiteLLM need no change; direct callers must use the runtime's
 address. The protocol, card content, error codes and authentication are unchanged.
 
+## Long-running agents: tasks, polling and Stop
+
+An agent run can take longer than any sensible HTTP timeout. The workflow engine therefore starts A2A agents
+as **tasks** and polls them, instead of holding one request open for the whole run:
+
+1. `message/send` with `configuration.blocking=false`: the runtime stores a task (`submitted`) and answers at
+   once; the agent runs on the runtime in the background.
+2. `tasks/get` every `openjcockpit.agent-workflows.a2a-tasks.poll-interval` (2s) until the task is
+   `completed` (the reply is the task's artifact), `failed` or `canceled`.
+3. **Stop** on a workflow run, or an agent exceeding `a2a-tasks.timeout` (1h), sends `tasks/cancel`. The
+   runtime interrupts the run at once and blocks every further tool call (no git write after a cancel). When
+   the run cannot stop within a few seconds (a model call in flight), the task stays `working` with
+   `metadata.stopping=CANCEL_REQUESTED` and a status message; the workflow records it as a `STOPPING` event,
+   and the dashboard shows the agent as *Stopping…* until the run has really ended.
+4. When the runtime shuts down, running tasks get a grace period (`metadata.stopping=RUNTIME_SHUTDOWN`, also
+   shown as `STOPPING`); tasks still running afterwards fail with reason `RUNTIME_SHUTDOWN`. A task whose
+   runtime instance died without shutting down fails with reason `RUNTIME_STOPPED` after the lease timeout.
+
+Tasks live in the runtime's own database `agent_runtime` (table `a2a_tasks`), so any runtime replica answers
+`tasks/get` and accepts `tasks/cancel`; the instance running the task picks up a cancel within one second.
+A task is visible only to the tenant and caller identity that created it, through the agent it was sent to.
+This works through the LiteLLM A2A gateway unchanged (it forwards `configuration.blocking` and the `tasks/*`
+methods) and for direct callers alike. An agent without task support answers the non-blocking send directly,
+which the engine accepts as before. Without `configuration.blocking=false`, `message/send` still blocks.
+
+Engine settings (`embabel-agent-service`): `openjcockpit.agent-workflows.a2a-tasks.{poll-interval, timeout,
+cancel-timeout, unreachable-timeout}`. Runtime settings: `openjcockpit.agent-definitions.a2a.tasks.*`
+(`A2A_TASKS_*` environment variables; see the runtime's `application.yml`).
+
 ## The seeded agents
 
 The local stack seeds four role-based agents, defined in
@@ -81,7 +110,7 @@ The default workflows use these agents. See
 ```text
 A2A client ──► LiteLLM A2A gateway (/a2a/<agent>)
                  ▼
-embabel-agent-runtime  POST /a2a/{agentId}   (A2A 0.3, JSON-RPC, message/send only)
+embabel-agent-runtime  POST /a2a/{agentId}   (A2A 0.3, JSON-RPC: message/send, tasks/get, tasks/cancel)
   ├─ JWT validation → tenant from the configured tenant claim
   ├─ workflow run id header (engine identity only) → run scope from embabel-agent-service
   ├─ AgentDefinitionResolver (once per run)
@@ -110,8 +139,10 @@ From the operations guide (§11):
 
 - LiteLLM has no API for agent Markdown or skill package content; remote content is `UNSUPPORTED`,
   so the local source provides content.
-- A2A: only version 0.3 and `message/send`; no streaming, tasks or push notifications, no
-  authenticated extended card.
+- A2A: only version 0.3; `message/send` (blocking or as a task), `tasks/get` and `tasks/cancel`. No
+  streaming, `tasks/resubscribe` or push notifications, no authenticated extended card. A cancelled run stops
+  at its next model-call boundary at the latest; a model call already in flight is not aborted mid-response
+  by every provider.
 - The tenant claim exists only for the local service client `openjcockpit-a2a` (hard-coded
   `tenant_id=local`). Real users and tenants still need a Keycloak mapper per tenant.
 - `logging.level.com.embabel.agent: DEBUG` (existing setting) can log prompt content; `INFO` is

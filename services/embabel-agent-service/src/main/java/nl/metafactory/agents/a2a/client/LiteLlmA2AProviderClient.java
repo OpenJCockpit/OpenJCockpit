@@ -121,53 +121,167 @@ public class LiteLlmA2AProviderClient implements A2AProviderClient {
     }
 
     private static final java.util.regex.Pattern HEADER_NAME = java.util.regex.Pattern.compile("^[a-z0-9][a-z0-9-]{0,63}$");
+    private static final java.util.regex.Pattern TASK_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9._:-]{1,128}$");
 
     @Override
     public MessageResult sendMessage(String agentName, String text, String callerAuthorization,
                                      Map<String, String> forwardedHeaders) {
+        var reply = send(agentName, text, callerAuthorization, forwardedHeaders, false);
+        if (reply.status() != Status.OK) {
+            return new MessageResult(reply.status(), null, reply.error());
+        }
+        if (reply.task() != null) {
+            // a blocking call answered with a task: only its finished reply counts
+            return reply.task().completed() && !reply.task().text().isEmpty()
+                    ? new MessageResult(Status.OK, reply.task().text(), null)
+                    : new MessageResult(Status.INVALID, null, "task " + reply.task().state()
+                    + (reply.task().statusText().isEmpty() ? "" : ": " + reply.task().statusText()));
+        }
+        return new MessageResult(Status.OK, reply.text(), null);
+    }
+
+    @Override
+    public SubmitResult submitMessage(String agentName, String text, String callerAuthorization,
+                                      Map<String, String> forwardedHeaders) {
+        return send(agentName, text, callerAuthorization, forwardedHeaders, true);
+    }
+
+    private SubmitResult send(String agentName, String text, String callerAuthorization,
+                              Map<String, String> forwardedHeaders, boolean nonBlocking) {
         if (!configured()) {
-            return new MessageResult(Status.NOT_CONFIGURED, null, "provider not configured");
+            return new SubmitResult(Status.NOT_CONFIGURED, null, null, "provider not configured");
         }
         if (!Identifiers.isSlug(agentName) || text == null || text.isBlank()) {
-            return new MessageResult(Status.INVALID, null, "invalid agent name or empty message");
+            return new SubmitResult(Status.INVALID, null, null, "invalid agent name or empty message");
         }
-        var body = Map.of("jsonrpc", "2.0", "id", UUID.randomUUID().toString(), "method", "message/send",
-                "params", Map.of("message", Map.of("kind", "message", "role", "user",
-                        "messageId", UUID.randomUUID().toString(),
-                        "parts", java.util.List.of(Map.of("kind", "text", "text", text)))));
-        var headers = new java.util.LinkedHashMap<String, String>();
-        if (callerAuthorization != null && !callerAuthorization.isBlank()) {
-            headers.put("x-a2a-" + agentName + "-authorization", callerAuthorization);
+        var params = new java.util.LinkedHashMap<String, Object>();
+        params.put("message", Map.of("kind", "message", "role", "user",
+                "messageId", UUID.randomUUID().toString(),
+                "parts", java.util.List.of(Map.of("kind", "text", "text", text))));
+        if (nonBlocking) {
+            params.put("configuration", Map.of("blocking", false));
         }
+        var headers = callerHeaders(agentName, callerAuthorization);
         if (forwardedHeaders != null) {
             for (var header : forwardedHeaders.entrySet()) {
                 if (!HEADER_NAME.matcher(header.getKey()).matches() || "authorization".equals(header.getKey())) {
-                    return new MessageResult(Status.INVALID, null, "invalid forwarded header");
+                    return new SubmitResult(Status.INVALID, null, null, "invalid forwarded header");
                 }
                 // LiteLLM v1.101.2 forwards x-a2a-<agent_name>-<header> to the agent as <header>
                 headers.put("x-a2a-" + agentName + "-" + header.getKey(), header.getValue());
             }
         }
-        var response = messageHttp.post("/a2a/" + agentName, body, headers);
-        if (response.status() != SourceStatus.FOUND) {
-            return new MessageResult(map(response.status()), null, response.reason());
+        // the send may run the whole agent (a provider without task support): the long message timeout applies
+        var rpc = rpc(messageHttp, agentName, "message/send", params, headers);
+        if (rpc.status() != Status.OK) {
+            return new SubmitResult(rpc.status(), null, null, rpc.error());
         }
-        JsonNode rpc = response.body();
-        if (rpc.get("error") instanceof JsonNode error && error.isObject()) {
-            String reason = error.path("data").path("reason").asString("");
-            return new MessageResult(Status.INVALID, null,
-                    error.path("code").asInt() + " " + error.path("message").asString("") + (reason.isEmpty() ? "" : " (" + reason + ")"));
+        JsonNode result = rpc.result();
+        if (isTask(result)) {
+            return new SubmitResult(Status.OK, null, toTask(result), null);
         }
-        JsonNode result = rpc.path("result");
-        // A2A 0.3: Message (kind=message) or Task with artifacts; 1.0: {"message": {...}}
+        // A2A 0.3: Message (kind=message); 1.0: {"message": {...}}
         JsonNode message = result.has("message") ? result.get("message") : result;
         var out = new StringBuilder();
         appendText(message.path("parts"), out);
-        for (JsonNode artifact : result.path("artifacts")) {
-            appendText(artifact.path("parts"), out);
+        return out.isEmpty() ? new SubmitResult(Status.INVALID, null, null, "reply contains no text")
+                : new SubmitResult(Status.OK, out.toString(), null, null);
+    }
+
+    @Override
+    public TaskResult getTask(String agentName, String taskId, String callerAuthorization) {
+        return taskCall(agentName, taskId, callerAuthorization, "tasks/get");
+    }
+
+    @Override
+    public TaskResult cancelTask(String agentName, String taskId, String callerAuthorization) {
+        return taskCall(agentName, taskId, callerAuthorization, "tasks/cancel");
+    }
+
+    private TaskResult taskCall(String agentName, String taskId, String callerAuthorization, String method) {
+        if (!configured()) {
+            return new TaskResult(Status.NOT_CONFIGURED, null, "provider not configured");
         }
-        return out.isEmpty() ? new MessageResult(Status.INVALID, null, "reply contains no text")
-                : new MessageResult(Status.OK, out.toString(), null);
+        if (!Identifiers.isSlug(agentName) || taskId == null || !TASK_ID.matcher(taskId).matches()) {
+            return new TaskResult(Status.INVALID, null, "invalid agent name or task id");
+        }
+        var rpc = rpc(http, agentName, method, Map.of("id", taskId), callerHeaders(agentName, callerAuthorization));
+        if (rpc.status() != Status.OK) {
+            return new TaskResult(rpc.status(), null, rpc.error());
+        }
+        return isTask(rpc.result()) ? new TaskResult(Status.OK, toTask(rpc.result()), null)
+                : new TaskResult(Status.INVALID, null, "reply is not a task");
+    }
+
+    private static java.util.LinkedHashMap<String, String> callerHeaders(String agentName, String callerAuthorization) {
+        var headers = new java.util.LinkedHashMap<String, String>();
+        if (callerAuthorization != null && !callerAuthorization.isBlank()) {
+            headers.put("x-a2a-" + agentName + "-authorization", callerAuthorization);
+        }
+        return headers;
+    }
+
+    private record Rpc(Status status, JsonNode result, String error) {
+    }
+
+    /** One JSON-RPC call through the gateway; JSON-RPC errors are classified (task not found, not cancelable). */
+    private Rpc rpc(LiteLlmHttpClient client, String agentName, String method, Map<String, ?> params,
+                    Map<String, String> headers) {
+        var body = Map.of("jsonrpc", "2.0", "id", UUID.randomUUID().toString(), "method", method, "params", params);
+        var response = client.post("/a2a/" + agentName, body, headers);
+        if (response.status() != SourceStatus.FOUND) {
+            return new Rpc(map(response.status()), null, response.reason());
+        }
+        JsonNode rpc = response.body();
+        if (rpc.get("error") instanceof JsonNode error && error.isObject()) {
+            int code = error.path("code").asInt();
+            String reason = error.path("data").path("reason").asString("");
+            String summary = code + " " + error.path("message").asString("") + (reason.isEmpty() ? "" : " (" + reason + ")");
+            Status status = switch (code) {
+                case TASK_NOT_FOUND -> Status.NOT_FOUND;
+                // transient at the agent: its task store or definitions are briefly unavailable, it is shutting down
+                case INTERNAL_ERROR -> TRANSIENT_REASONS.contains(reason) ? Status.UNAVAILABLE : Status.INVALID;
+                default -> Status.INVALID;
+            };
+            return new Rpc(status, null, summary);
+        }
+        return new Rpc(Status.OK, rpc.path("result"), null);
+    }
+
+    static final int TASK_NOT_FOUND = -32001;
+    static final int INTERNAL_ERROR = -32603;
+    private static final java.util.Set<String> TRANSIENT_REASONS =
+            java.util.Set.of("TASK_STORE_UNAVAILABLE", "UNAVAILABLE");
+
+    /** A2A 0.3 {@code kind=task}; 1.0 {@code {"task": {...}}} is unwrapped by {@link #toTask}. */
+    private static boolean isTask(JsonNode result) {
+        return "task".equals(result.path("kind").asString("")) || result.get("task") instanceof JsonNode t && t.isObject();
+    }
+
+    static TaskView toTask(JsonNode result) {
+        JsonNode task = result.get("task") instanceof JsonNode t && t.isObject() ? t : result;
+        var statusText = new StringBuilder();
+        appendText(task.path("status").path("message").path("parts"), statusText);
+        var text = new StringBuilder();
+        for (JsonNode artifact : task.path("artifacts")) {
+            appendText(artifact.path("parts"), text);
+        }
+        JsonNode meta = task.path("metadata");
+        String stopping = meta.path("stopping").asString("");
+        String reason = meta.path("reason").asString("");
+        return new TaskView(task.path("id").asString(""), state(task.path("status").path("state").asString("")),
+                stopping.isEmpty() ? null : stopping, statusText.toString(), text.toString(),
+                reason.isEmpty() ? null : reason);
+    }
+
+    /** {@code completed} (0.3) and {@code TASK_STATE_COMPLETED} (1.0) alike become {@code completed}. */
+    static String state(String wire) {
+        String s = wire.toLowerCase(java.util.Locale.ROOT);
+        if (s.startsWith("task_state_")) {
+            s = s.substring("task_state_".length());
+        }
+        s = s.replace('_', '-');
+        return "cancelled".equals(s) ? "canceled" : s;
     }
 
     private static void appendText(JsonNode parts, StringBuilder out) {

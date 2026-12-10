@@ -127,17 +127,14 @@ the same posture already used elsewhere in this repo for `docker-socat`
 and `git-mcp-server`. Vendor admin-UI accessibility is explicitly out of
 scope.
 
-**Worst-case call durations.** One default-LLM call has a worst-case
-duration of up to **600 seconds**; one full agent action including its
-data-binding re-ask has a worst-case duration of up to **1200 seconds**,
-identical to the pre-gateway direct-Ollama path, because the gateway adds
-no additional retry multiplication. If the gateway container itself is
-down, a call fails in under **45 seconds** per attempt (about **90 seconds**
-including the re-ask). A wrong or missing virtual key fails closed in well
-under **1 second** total, but as **two** gateway requests, not one, bounded
-by `embabel.agent.platform.llm-operations.data-binding.max-attempts=2` (not
-an unbounded retry loop). See [Known limitations](../operations/known-limitations.md) for
-why this is two requests instead of one.
+**Worst-case durations.** One default-LLM call has a worst-case duration of up to **600 seconds**
+(`LLM_READ_TIMEOUT_SECONDS`). One agent run, its whole tool loop of model rounds and tool calls, is bounded
+by `LLM_OPERATION_TIMEOUT` (default **50 minutes**, below the workflow engine's 1-hour A2A task timeout).
+A run is not retried: Embabel's data-binding retry (`LLM_DATA_BINDING_MAX_ATTEMPTS`, default `1`) would
+start the whole tool loop again, side effects included, while a timed-out attempt may still be running.
+When a run ends, for any reason, its tool calls are closed, so a thread a timeout left behind writes
+nothing more. If the gateway container itself is down, a call fails in under **45 seconds**. A wrong or
+missing virtual key fails closed in well under **1 second**, as one gateway request.
 
 A whole workflow run can take much longer than one call. Locally, `ai-control-service` waits up to
 `WORKFLOW_AGENT_TIMEOUT` (default `3600` seconds in Compose) for a run, because several agents on the

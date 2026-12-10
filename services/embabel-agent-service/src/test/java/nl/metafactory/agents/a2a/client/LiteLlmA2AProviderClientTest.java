@@ -256,4 +256,122 @@ class LiteLlmA2AProviderClientTest {
         assertThat(p.getReadTimeout()).hasSeconds(2);
         assertThat(p.getMessageTimeout()).hasSeconds(3);
     }
+
+    // ---- tasks: non-blocking send, tasks/get, tasks/cancel ----
+
+    static final String WORKING_TASK = """
+            {"jsonrpc":"2.0","id":"1","result":{"kind":"task","id":"t-1","contextId":"c",
+             "status":{"state":"submitted","timestamp":"2026-12-10T10:00:00Z"},"metadata":{"agentId":"qa-engineer"}}}""";
+
+    @Test
+    void aNonBlockingSendAsksForATaskAndReturnsIt() throws Exception {
+        server.enqueue(new MockResponse().setBody(WORKING_TASK));
+
+        var result = client.submitMessage("qa-engineer", "test it", "Bearer jwt", java.util.Map.of("x-openjcockpit-workflow-run", "run-7"));
+
+        assertThat(result.status()).isEqualTo(Status.OK);
+        assertThat(result.text()).isNull();
+        assertThat(result.task()).isEqualTo(new A2AProviderClient.TaskView("t-1", "submitted", null, "", "", null));
+        var request = server.takeRequest(1, TimeUnit.SECONDS);
+        assertThat(request.getBody().readUtf8()).contains("\"method\":\"message/send\"",
+                "\"configuration\":{\"blocking\":false}");
+        assertThat(request.getHeader("x-a2a-qa-engineer-authorization")).isEqualTo("Bearer jwt");
+        assertThat(request.getHeader("x-a2a-qa-engineer-x-openjcockpit-workflow-run")).isEqualTo("run-7");
+    }
+
+    @Test
+    void aNonBlockingSendToAnAgentWithoutTasksGetsItsDirectAnswer() throws Exception {
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"message","role":"agent","parts":[{"kind":"text","text":"now"}]}}"""));
+        assertThat(client.submitMessage("qa-engineer", "hi", null, java.util.Map.of()))
+                .isEqualTo(new A2AProviderClient.SubmitResult(Status.OK, "now", null, null));
+
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"message","role":"agent","parts":[]}}"""));
+        assertThat(client.submitMessage("qa-engineer", "hi", null, java.util.Map.of()).status()).isEqualTo(Status.INVALID);
+        assertThat(client.submitMessage("qa-engineer", " ", null, java.util.Map.of()).status()).isEqualTo(Status.INVALID);
+        assertThat(client.submitMessage("qa-engineer", "hi", null, java.util.Map.of("authorization", "x")).status())
+                .isEqualTo(Status.INVALID);
+        server.enqueue(new MockResponse().setResponseCode(503));
+        assertThat(client.submitMessage("qa-engineer", "hi", null, null).status()).isEqualTo(Status.UNAVAILABLE);
+    }
+
+    @Test
+    void aBlockingSendThatGetsAnUnfinishedTaskReportsItsState() {
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"task","id":"t","status":{"state":"failed",
+                 "message":{"kind":"message","role":"agent","parts":[{"kind":"text","text":"Internal error"}]}}}}"""));
+        var failed = client.sendMessage("qa-engineer", "hi", null);
+        assertThat(failed.status()).isEqualTo(Status.INVALID);
+        assertThat(failed.error()).isEqualTo("task failed: Internal error");
+
+        server.enqueue(new MockResponse().setBody(WORKING_TASK));
+        assertThat(client.sendMessage("qa-engineer", "hi", null).error()).isEqualTo("task submitted");
+    }
+
+    @Test
+    void tasksArePolledAndCancelledWithTheCallerIdentity() throws Exception {
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"task","id":"t-1","status":{"state":"completed"},
+                 "artifacts":[{"artifactId":"a","parts":[{"kind":"text","text":"done"}]}],
+                 "metadata":{"agentVersion":"1.2.0"}}}"""));
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"task","id":"t-2","status":{"state":"working",
+                 "message":{"kind":"message","role":"agent","parts":[{"kind":"text","text":"Cancel requested; the agent stops after its current model call"}]}},
+                 "metadata":{"stopping":"CANCEL_REQUESTED","stopRequestedAt":"2026-12-10T10:00:00Z"}}}"""));
+
+        var polled = client.getTask("qa-engineer", "t-1", "Bearer jwt");
+        var cancelled = client.cancelTask("qa-engineer", "t-2", "Bearer jwt");
+
+        assertThat(polled.task()).isEqualTo(new A2AProviderClient.TaskView("t-1", "completed", null, "", "done", null));
+        assertThat(cancelled.task().stopping()).isTrue();
+        assertThat(cancelled.task().stoppingReason()).isEqualTo("CANCEL_REQUESTED");
+        assertThat(cancelled.task().statusText()).startsWith("Cancel requested");
+        var get = server.takeRequest(1, TimeUnit.SECONDS);
+        assertThat(get.getPath()).isEqualTo("/a2a/qa-engineer");
+        assertThat(get.getHeader("x-a2a-qa-engineer-authorization")).isEqualTo("Bearer jwt");
+        assertThat(get.getBody().readUtf8()).contains("\"method\":\"tasks/get\"", "\"params\":{\"id\":\"t-1\"}");
+        assertThat(server.takeRequest(1, TimeUnit.SECONDS).getBody().readUtf8()).contains("\"method\":\"tasks/cancel\"");
+    }
+
+    @Test
+    void taskErrorsAreClassified() {
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","error":{"code":-32001,"message":"Task not found"}}"""));
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","error":{"code":-32002,"message":"Task cannot be canceled: it is completed"}}"""));
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","error":{"code":-32603,"message":"Task store temporarily unavailable","data":{"reason":"TASK_STORE_UNAVAILABLE"}}}"""));
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","error":{"code":-32603,"message":"Internal error"}}"""));
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"kind":"message","parts":[]}}"""));
+        server.enqueue(new MockResponse().setResponseCode(502));
+
+        assertThat(client.getTask("qa-engineer", "t", null).status()).isEqualTo(Status.NOT_FOUND);
+        var notCancelable = client.cancelTask("qa-engineer", "t", null);
+        assertThat(notCancelable.status()).isEqualTo(Status.INVALID);
+        assertThat(notCancelable.error()).contains("-32002");
+        assertThat(client.getTask("qa-engineer", "t", null).status()).isEqualTo(Status.UNAVAILABLE);
+        assertThat(client.getTask("qa-engineer", "t", null).status()).isEqualTo(Status.INVALID);
+        assertThat(client.getTask("qa-engineer", "t", null).error()).isEqualTo("reply is not a task");
+        assertThat(client.getTask("qa-engineer", "t", null).status()).isEqualTo(Status.UNAVAILABLE);
+        assertThat(client.getTask("qa-engineer", "bad id!", null).status()).isEqualTo(Status.INVALID);
+        assertThat(client.getTask("Not A Slug", "t", null).status()).isEqualTo(Status.INVALID);
+        assertThat(client.getTask("qa-engineer", null, null).status()).isEqualTo(Status.INVALID);
+        var unconfigured = new LiteLlmA2AProviderClient(config(null, null));
+        assertThat(unconfigured.getTask("qa-engineer", "t", null).status()).isEqualTo(Status.NOT_CONFIGURED);
+        assertThat(unconfigured.submitMessage("qa-engineer", "hi", null, null).status()).isEqualTo(Status.NOT_CONFIGURED);
+    }
+
+    @Test
+    void a2a10TasksAndStatesAreNormalised() {
+        server.enqueue(new MockResponse().setBody("""
+                {"jsonrpc":"2.0","id":"1","result":{"task":{"id":"t-1","status":{"state":"TASK_STATE_INPUT_REQUIRED"}}}}"""));
+        var task = client.getTask("qa-engineer", "t-1", null).task();
+        assertThat(task.state()).isEqualTo("input-required");
+        assertThat(task.needsInput()).isTrue();
+        assertThat(LiteLlmA2AProviderClient.state("TASK_STATE_CANCELLED")).isEqualTo("canceled");
+        assertThat(LiteLlmA2AProviderClient.state("completed")).isEqualTo("completed");
+    }
 }

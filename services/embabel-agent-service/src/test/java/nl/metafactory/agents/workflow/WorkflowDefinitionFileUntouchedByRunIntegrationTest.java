@@ -192,7 +192,7 @@ class WorkflowDefinitionFileUntouchedByRunIntegrationTest {
         WorkflowDefinitionRepository repository = buildRepository();
         AgentRunStore runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         WorkflowAgentInvoker invoker = mock(WorkflowAgentInvoker.class);
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
         EmbabelOrchestrator orchestrator = buildOrchestrator(runStore, invoker);
         WorkflowExecutionService service = buildService(repository, orchestrator, allowAllPolicy());
 
@@ -208,7 +208,7 @@ class WorkflowDefinitionFileUntouchedByRunIntegrationTest {
         WorkflowDefinitionRepository repository = buildRepository();
         AgentRunStore runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         WorkflowAgentInvoker invoker = mock(WorkflowAgentInvoker.class);
-        when(invoker.invoke(any(), any(), any())).thenThrow(new AgentInvocationException("simulated agent failure"));
+        when(invoker.invoke(any(), any(), any(), any())).thenThrow(new AgentInvocationException("simulated agent failure"));
         EmbabelOrchestrator orchestrator = buildOrchestrator(runStore, invoker);
         WorkflowExecutionService service = buildService(repository, orchestrator, allowAllPolicy());
 
@@ -227,7 +227,7 @@ class WorkflowDefinitionFileUntouchedByRunIntegrationTest {
         // Marks the run cancelled as a side effect of the first agent, so the pipeline's next
         // checkCancelled() call (before the second agent) throws CancellationException — a genuine
         // mid-pipeline cancellation, not a stubbed shortcut.
-        when(invoker.invoke(any(), any(), any())).thenAnswer(inv -> {
+        when(invoker.invoke(any(), any(), any(), any())).thenAnswer(inv -> {
             runStore.markCancelled(inv.getArgument(2, WorkflowAgentInvoker.Invocation.class).runId());
             return "ok";
         });

@@ -448,6 +448,10 @@ services:
       - "8092:8082"
     environment:
       SPRING_PROFILES_ACTIVE: local
+      # A2A task store (non-blocking message/send polled with tasks/get), created by postgres-init
+      DB_URL: jdbc:postgresql://postgres:5432/agent_runtime
+      DB_USERNAME: agent_runtime_app
+      DB_PASSWORD: agent_runtime_app
       # LiteLLM (default) routes the models through the gateway below; OpenAI / Anthropic run every model role on
       # AI_MODEL directly at that provider; Other has no model (every call logs "Not configured" and fails).
       AI_PROVIDER: ${AI_PROVIDER:-LiteLLM}
@@ -484,13 +488,17 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     healthcheck:
-      # readiness of the runtime itself (no database); HTTP or HTTPS, see docker/healthcheck.sh in the runtime repository
+      # readiness of the runtime itself; HTTP or HTTPS, see docker/healthcheck.sh in the runtime repository
       test: ["CMD", "/usr/local/bin/healthcheck.sh", "8082"]
       interval: 15s
       timeout: 5s
       retries: 20
       start_period: 60s
     depends_on:
+      postgres:
+        condition: service_healthy
+      postgres-init:
+        condition: service_completed_successfully
       litellm:
         condition: service_healthy
       local-seed:

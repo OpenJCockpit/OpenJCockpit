@@ -49,7 +49,7 @@ class EmbabelOrchestratorGateOrbMutualExclusionTest {
     @SuppressWarnings("unchecked")
     void setUp() {
         var invoker = mock(nl.metafactory.agents.workflow.agents.WorkflowAgentInvoker.class);
-        when(invoker.invoke(any(), any(), any())).thenReturn("impact report");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("impact report");
 
         var runStore = new AgentRunStore(new nl.metafactory.agents.persistence.InMemoryAgentRunPersistence(), event -> { });
         gateRegistry = new ApprovalGateRegistry();

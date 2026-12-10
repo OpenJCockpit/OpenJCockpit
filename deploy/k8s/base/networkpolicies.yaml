@@ -114,6 +114,7 @@ spec:
         - podSelector: {matchLabels: {app.kubernetes.io/name: embabel-agent-service}}
         - podSelector: {matchLabels: {app.kubernetes.io/name: keycloak}}
         - podSelector: {matchLabels: {app.kubernetes.io/name: litellm}}
+        - podSelector: {matchLabels: {app.kubernetes.io/name: postgres}}   # A2A task store
     - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]}}]
       ports: [{port: 443}]
 ---

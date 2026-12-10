@@ -36,8 +36,6 @@ cause and the fix, and links to the page with the full explanation.
 
 ### LLM calls fail with `401` from the gateway
 
-You see two requests per call.
-
 - **Cause:** `LITELLM_VIRTUAL_KEY` is wrong or missing, or `local-seed` did not run.
 - **Fix:** check `docker compose logs local-seed`. This is expected fail-closed behaviour.
 - **More:** [Known limitations](known-limitations.md#llm-and-gateway-limitations)

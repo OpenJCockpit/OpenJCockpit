@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * `docker compose up` runs the runtime as its own container: own image and port, no database, no shared
+ * `docker compose up` runs the runtime as its own container: own image, port and task-store database, no shared
  * volume, the agent service and its own public A2A address by configurable URL, and LiteLLM routing A2A
  * agents to it. The image is the released one of the OpenJCockpit-Agent-Runtime repository.
  */
@@ -46,11 +46,17 @@ class ComposeRuntimeWiringContractTest {
     }
 
     @Test
-    void theRuntimeHasNoDatabaseNoSharedVolumeAndNoStartDependencyOnTheAgentService() throws IOException {
+    void theRuntimeHasOnlyItsOwnTaskStoreDatabaseNoSharedVolumeAndNoStartDependencyOnTheAgentService()
+            throws IOException {
         JsonNode runtime = services().path("embabel-agent-runtime");
         JsonNode env = runtime.path("environment");
-        assertThat(env.has("DB_URL")).isFalse();
-        assertThat(runtime.path("depends_on").has("postgres")).isFalse();
+        // its own database (A2A tasks), never the agent service's: the services share no schema
+        assertThat(env.path("DB_URL").asString()).isEqualTo("jdbc:postgresql://postgres:5432/agent_runtime");
+        assertThat(env.path("DB_USERNAME").asString()).isEqualTo("agent_runtime_app")
+                .isNotEqualTo(services().path("embabel-agent-service").path("environment").path("DB_USERNAME")
+                        .asString());
+        assertThat(runtime.path("depends_on").path("postgres-init").path("condition").asString())
+                .isEqualTo("service_completed_successfully");
         assertThat(runtime.path("depends_on").has("embabel-agent-service")).isFalse();
         assertThat(runtime.has("volumes")).isFalse();
     }
