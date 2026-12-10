@@ -21,7 +21,7 @@ PG_USER="${PG_USER:-$(envval POSTGRES_SUPERUSER)}"
 BACKUP_DIR="${BACKUP_DIR:-$(envval BACKUP_DIR)}"; BACKUP_DIR="${BACKUP_DIR:-/var/backups/openjcockpit}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-$(envval BACKUP_RETENTION_DAYS)}"; RETENTION_DAYS="${RETENTION_DAYS:-14}"
 METRICS_DIR="${METRICS_TEXTFILE_DIR:-$(envval METRICS_TEXTFILE_DIR)}"
-DATABASES="${DATABASES:-keycloak openjcockpit embabel litellm}"
+DATABASES="${DATABASES:-keycloak openjcockpit embabel agent_runtime litellm}"
 TAG="$(envval OPENJCOCKPIT_IMAGE_TAG)"
 
 [ -n "$PG_CONTAINER" ] || { echo "backup: postgres container of project '$PROJECT' is not running"; exit 1; }

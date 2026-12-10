@@ -14,6 +14,7 @@ import nl.metafactory.agents.workflow.DefinitionFileReadException;
 import nl.metafactory.agents.workflow.agents.AgentInvocationException;
 import nl.metafactory.agents.workflow.agents.AgentRef;
 import nl.metafactory.agents.workflow.agents.AgentWorkflowProperties;
+import nl.metafactory.agents.workflow.agents.AgentRunObserver;
 import nl.metafactory.agents.workflow.agents.WorkflowAgentInvoker;
 import nl.metafactory.agents.workflowtrigger.WorkflowOrbRunner;
 import nl.metafactory.agents.workflowtrigger.WorkflowTriggerCoordinator;
@@ -192,11 +193,14 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
                 try {
                     output = agentInvoker.invoke(ref, composeMessage(s, key, feedback),
                             new WorkflowAgentInvoker.Invocation(runId, s.request().customerId(), s.request().startedBy(),
-                                    s.workflowScope()));
+                                    s.workflowScope()), observerFor(runId, key));
                 } catch (AgentInvocationException e) {
                     recordEvent(runId, key, e.getMessage(), "FAILED", "");
                     completeRun(runId, "FAILED", "Agent " + key + " failed");
                     return;
+                } catch (CancellationException e) {
+                    recordEvent(runId, key, "Agent " + key + " stopped", "CANCELLED", "");
+                    throw e;
                 }
                 output = output == null ? "" : output;
                 s.agentOutputs.put(key, output);
@@ -268,6 +272,24 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
     private boolean endStage(PipelineState s, String stageId, StageChangeReport report) {
         boolean firstPass = s.markCompleted(stageId);
         return firstPass && gateCoordinator.pauseAfter(s, stageId, report);
+    }
+
+    /**
+     * Lets a long agent invocation see Stop (its A2A task is then cancelled) and report, as STOPPING events, that the
+     * agent is still winding down (e.g. finishing its current model call, or its runtime shutting down).
+     */
+    private AgentRunObserver observerFor(String runId, String key) {
+        return new AgentRunObserver() {
+            @Override
+            public boolean stopRequested() {
+                return runStore.isCancelled(runId);
+            }
+
+            @Override
+            public void stopping(String message) {
+                recordEvent(runId, key, message, "STOPPING", "");
+            }
+        };
     }
 
     private void checkCancelled(String runId) {

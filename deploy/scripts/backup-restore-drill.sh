@@ -19,7 +19,7 @@ pw() { LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24; }
 docker volume create "${PROJECT}_workflow-definitions" >/dev/null
 docker run -d --name "$PG" \
   -e POSTGRES_USER=drill_super -e POSTGRES_PASSWORD="$(pw)" \
-  -e KEYCLOAK_DB_PASSWORD="$(pw)" -e OPENJCOCKPIT_DB_PASSWORD="$(pw)" -e EMBABEL_DB_PASSWORD="$(pw)" -e LITELLM_DB_PASSWORD="$(pw)" \
+  -e KEYCLOAK_DB_PASSWORD="$(pw)" -e OPENJCOCKPIT_DB_PASSWORD="$(pw)" -e EMBABEL_DB_PASSWORD="$(pw)" -e AGENT_RUNTIME_DB_PASSWORD="$(pw)" -e LITELLM_DB_PASSWORD="$(pw)" \
   -v "$DIR/../compose/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro" \
   "$IMAGE" >/dev/null
 for _ in $(seq 60); do
@@ -28,7 +28,7 @@ for _ in $(seq 60); do
 done
 
 psql() { docker exec -i "$PG" psql -v ON_ERROR_STOP=1 -U drill_super -tA "$@"; }
-for db in keycloak openjcockpit embabel litellm; do
+for db in keycloak openjcockpit embabel agent_runtime litellm; do
   owner="$(psql -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='$db'")"
   [ "$owner" = "${db}_app" ] || { echo "drill: FAIL $db owned by '$owner'"; exit 1; }
   psql -d "$db" -c "SET ROLE ${db}_app; CREATE TABLE drill_marker(id int primary key, note text); INSERT INTO drill_marker VALUES (1, '$db-before-backup');" >/dev/null
@@ -40,13 +40,13 @@ export PG_CONTAINER="$PG" PG_USER=drill_super BACKUP_DIR="$WORK/backups" COMPOSE
 BACKUP="$(ls -d "$WORK"/backups/drill-*)"
 
 # Disaster: data changed and lost after the backup.
-for db in keycloak openjcockpit embabel litellm; do psql -d "$db" -c "DROP TABLE drill_marker" >/dev/null; done
+for db in keycloak openjcockpit embabel agent_runtime litellm; do psql -d "$db" -c "DROP TABLE drill_marker" >/dev/null; done
 docker run --rm -v "${PROJECT}_workflow-definitions:/data" "$IMAGE" sh -c 'rm -rf /data/*'
 
 APP_SERVICES="" "$DIR/restore.sh" "$BACKUP" --yes >/dev/null
 
 failures=0
-for db in keycloak openjcockpit embabel litellm; do
+for db in keycloak openjcockpit embabel agent_runtime litellm; do
   got="$(psql -d "$db" -c 'SELECT note FROM drill_marker WHERE id=1' 2>/dev/null || true)"
   owner="$(psql -d "$db" -c "SELECT tableowner FROM pg_tables WHERE tablename='drill_marker'" 2>/dev/null || true)"
   if [ "$got" = "$db-before-backup" ] && [ "$owner" = "${db}_app" ]; then echo "drill: PASS $db restored"; else echo "drill: FAIL $db ($got/$owner)"; failures=$((failures+1)); fi

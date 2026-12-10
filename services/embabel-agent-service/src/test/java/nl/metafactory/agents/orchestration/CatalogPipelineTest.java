@@ -67,15 +67,15 @@ class CatalogPipelineTest {
 
     @Test
     void runsReferencedAgentsInOrderPassingEarlierOutputsAlong() {
-        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(0)).orElseThrow()), any(), any())).thenReturn("REQ-001 reset");
-        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(1)).orElseThrow()), any(), any())).thenReturn("Design: token mail");
-        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(2)).orElseThrow()), any(), any())).thenReturn("All AC verified");
+        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(0)).orElseThrow()), any(), any(), any())).thenReturn("REQ-001 reset");
+        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(1)).orElseThrow()), any(), any(), any())).thenReturn("Design: token mail");
+        when(invoker.invoke(eq(AgentRef.parse(CHAIN.get(2)).orElseThrow()), any(), any(), any())).thenReturn("All AC verified");
 
         var run = orchestrator.start(request(CHAIN, null));
 
         var messages = ArgumentCaptor.forClass(String.class);
         var contexts = ArgumentCaptor.forClass(WorkflowAgentInvoker.Invocation.class);
-        verify(invoker, times(3)).invoke(any(), messages.capture(), contexts.capture());
+        verify(invoker, times(3)).invoke(any(), messages.capture(), contexts.capture(), any());
         assertThat(messages.getAllValues().get(0)).contains("# Workflow input", "Build a password reset")
                 .doesNotContain("# Output of");
         assertThat(messages.getAllValues().get(1)).contains("# Output of a2a:litellm:business-analyst", "REQ-001 reset");
@@ -95,8 +95,35 @@ class CatalogPipelineTest {
     }
 
     @Test
+    void stoppingARunWhileAnAgentWorksShowsItsCooldownAndEndsTheRunCancelled() {
+        var seenStop = new java.util.concurrent.atomic.AtomicBoolean();
+        var runIdRef = new java.util.concurrent.atomic.AtomicReference<String>();
+        when(invoker.invoke(any(), any(), any(), any())).thenAnswer(inv -> {
+            nl.metafactory.agents.workflow.agents.AgentRunObserver observer = inv.getArgument(3);
+            String runId = ((WorkflowAgentInvoker.Invocation) inv.getArgument(2)).runId();
+            runIdRef.set(runId);
+            assertThat(observer.stopRequested()).isFalse();
+            orchestrator.stop(runId); // the operator presses Stop while the agent is working
+            seenStop.set(observer.stopRequested());
+            observer.stopping("Agent business-analyst: Cancel requested; the agent stops after its current model call");
+            throw new java.util.concurrent.CancellationException("stopped with the run");
+        });
+
+        orchestrator.start(request(CHAIN, null));
+
+        var stored = orchestrator.get(runIdRef.get());
+        assertThat(seenStop).isTrue();
+        assertThat(stored.status()).isEqualTo("CANCELLED");
+        assertThat(stored.events()).extracting(e -> e.status() + " " + e.title()).containsSubsequence(
+                "RUNNING Running agent " + CHAIN.get(0),
+                "STOPPING Agent business-analyst: Cancel requested; the agent stops after its current model call",
+                "CANCELLED Agent " + CHAIN.get(0) + " stopped");
+        verify(invoker, times(1)).invoke(any(), any(), any(), any());
+    }
+
+    @Test
     void aFailingAgentFailsTheRunAndStopsTheChain() {
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok")
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok")
                 .thenThrow(new AgentInvocationException("A2A agent x failed: UNAVAILABLE"));
 
         var run = orchestrator.start(request(CHAIN, null));
@@ -104,12 +131,12 @@ class CatalogPipelineTest {
         var stored = orchestrator.get(run.runId());
         assertThat(stored.status()).isEqualTo("FAILED");
         assertThat(stored.events()).anyMatch(e -> "FAILED".equals(e.status()) && e.title().contains("UNAVAILABLE"));
-        verify(invoker, times(2)).invoke(any(), any(), any());
+        verify(invoker, times(2)).invoke(any(), any(), any(), any());
     }
 
     @Test
     void gateAnchoredToAnAgentParksTheRunAndFeedbackReRunsThatAgent() {
-        when(invoker.invoke(any(), any(), any())).thenReturn("first draft", "second draft", "verified");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("first draft", "second draft", "verified");
         String anchor = CHAIN.get(0);
         when(gates.pauseAfter(any(), eq(anchor), any())).thenAnswer(inv -> {
             PipelineState state = inv.getArgument(0);
@@ -121,7 +148,7 @@ class CatalogPipelineTest {
         });
 
         var run = orchestrator.start(request(CHAIN, new ApprovalGateConfig(true, anchor)));
-        verify(invoker, times(1)).invoke(any(), any(), any());
+        verify(invoker, times(1)).invoke(any(), any(), any(), any());
 
         // reviewer: accept with comments -> the anchored agent re-runs with the feedback
         var states = ArgumentCaptor.forClass(PipelineState.class);
@@ -132,7 +159,7 @@ class CatalogPipelineTest {
         orchestrator.resume(parked);
 
         var messages = ArgumentCaptor.forClass(String.class);
-        verify(invoker, times(4)).invoke(any(), messages.capture(), any());
+        verify(invoker, times(4)).invoke(any(), messages.capture(), any(), any());
         assertThat(messages.getAllValues().get(1)).contains("# Reviewer feedback", "Add an expiry requirement",
                 "# Your previous output", "first draft");
         assertThat(orchestrator.get(run.runId()).status()).isEqualTo("COMPLETED");
@@ -142,7 +169,7 @@ class CatalogPipelineTest {
 
     @Test
     void orbsAnchorToAgentReferences() {
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
         orchestrator.start(request(CHAIN, null));
         verify(orbs).runOrbsAnchoredTo(any(), eq(null));
         for (String key : CHAIN) {
@@ -173,12 +200,12 @@ class CatalogPipelineTest {
             assertThatThrownBy(() -> orchestrator.start(request(agents, null)))
                     .isInstanceOf(IllegalArgumentException.class);
         }
-        verify(invoker, never()).invoke(any(), any(), any());
+        verify(invoker, never()).invoke(any(), any(), any(), any());
     }
 
     @Test
     void startCreatesTheRunWithTheRequestFields() {
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
 
         var run = orchestrator.start(request(CHAIN, null));
 
@@ -200,7 +227,7 @@ class CatalogPipelineTest {
         captured[0].run();
 
         assertThat(o.get(run.runId()).status()).isEqualTo("CANCELLED");
-        verify(invoker, never()).invoke(any(), any(), any());
+        verify(invoker, never()).invoke(any(), any(), any(), any());
     }
     @Test
     void aRunBoundToAGitWorkspacePassesItToEveryAgentAndReleasesItWhenTheRunEnds() {
@@ -211,7 +238,7 @@ class CatalogPipelineTest {
         doAnswer(inv -> { pipeline[0] = inv.getArgument(0); return null; }).when(async).run(any());
         var o = new EmbabelOrchestrator(async, runStore, gates, mock(ApprovalGateRegistry.class), orbs,
                 mock(WorkflowTriggerCoordinator.class), invoker, new AgentWorkflowProperties(), outputs, scopes);
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
 
         var run = o.start(request(CHAIN, null), workspace);
         // registered before the pipeline runs (so even the first agent and A2A lookups see it), attributed to the run
@@ -220,7 +247,7 @@ class CatalogPipelineTest {
         pipeline[0].run();
 
         var contexts = ArgumentCaptor.forClass(WorkflowAgentInvoker.Invocation.class);
-        verify(invoker, times(3)).invoke(any(), any(), contexts.capture());
+        verify(invoker, times(3)).invoke(any(), any(), contexts.capture(), any());
         assertThat(contexts.getAllValues()).allSatisfy(c -> assertThat(c.workflow()).isEqualTo(scope));
         assertThat(o.get(run.runId()).status()).isEqualTo("COMPLETED");
         assertThat(scopes.find(run.runId())).isEmpty();
@@ -236,13 +263,13 @@ class CatalogPipelineTest {
         var o = new EmbabelOrchestrator(async, runStore, gates,
                 mock(ApprovalGateRegistry.class), orbs, mock(WorkflowTriggerCoordinator.class), invoker,
                 new AgentWorkflowProperties(), outputs, new nl.metafactory.agents.workflowrun.WorkflowRunScopes(), checkpoints);
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
 
         var run = o.start(request(CHAIN, null));
 
         var order = inOrder(invoker, checkpoints);
         for (int i = 0; i < CHAIN.size(); i++) {
-            order.verify(invoker).invoke(any(), any(), any());
+            order.verify(invoker).invoke(any(), any(), any(), any());
             order.verify(checkpoints).afterAgent(any(), any(), eq(CHAIN.get(i)), eq(i), eq(CHAIN.size()), eq("ok"));
         }
         assertThat(o.get(run.runId()).events()).anySatisfy(e -> assertThat(e.title()).contains("Checkpoint abc1234"));
@@ -251,12 +278,12 @@ class CatalogPipelineTest {
     /** The case from the OPA log: a dashboard run (no git workspace) still attributes its agents to the workflow. */
     @Test
     void everyRunHandsItsWorkflowAndRunIdToItsAgentsEvenWithoutGitWorkspace() {
-        when(invoker.invoke(any(), any(), any())).thenReturn("ok");
+        when(invoker.invoke(any(), any(), any(), any())).thenReturn("ok");
 
         var run = orchestrator.start(request(CHAIN, null));
 
         var contexts = ArgumentCaptor.forClass(WorkflowAgentInvoker.Invocation.class);
-        verify(invoker, times(3)).invoke(any(), any(), contexts.capture());
+        verify(invoker, times(3)).invoke(any(), any(), contexts.capture(), any());
         assertThat(contexts.getAllValues()).allSatisfy(c -> {
             assertThat(c.workflow().workflowId()).isEqualTo("wf-1");
             assertThat(c.workflow().workflowRunId()).isEqualTo(run.runId());

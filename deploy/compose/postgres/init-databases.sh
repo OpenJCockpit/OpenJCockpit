@@ -17,4 +17,5 @@ EOSQL
 create keycloak_app     keycloak     "$KEYCLOAK_DB_PASSWORD"
 create openjcockpit_app openjcockpit "$OPENJCOCKPIT_DB_PASSWORD"
 create embabel_app      embabel      "$EMBABEL_DB_PASSWORD"
+create agent_runtime_app agent_runtime "$AGENT_RUNTIME_DB_PASSWORD"
 create litellm_app      litellm      "$LITELLM_DB_PASSWORD"

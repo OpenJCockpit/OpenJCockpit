@@ -45,6 +45,7 @@ services:
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
       OPENJCOCKPIT_DB_PASSWORD: ${OPENJCOCKPIT_DB_PASSWORD:?}
       EMBABEL_DB_PASSWORD: ${EMBABEL_DB_PASSWORD:?}
+      AGENT_RUNTIME_DB_PASSWORD: ${AGENT_RUNTIME_DB_PASSWORD:?}
       LITELLM_DB_PASSWORD: ${LITELLM_DB_PASSWORD:?}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -232,6 +233,10 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: prod
       MANAGEMENT_PORT: "9090"           # actuator port (image HEALTHCHECK, Prometheus); never published
+      # A2A task store (non-blocking message/send polled with tasks/get)
+      DB_URL: jdbc:postgresql://postgres:5432/agent_runtime
+      DB_USERNAME: agent_runtime_app
+      DB_PASSWORD: ${AGENT_RUNTIME_DB_PASSWORD:?}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?}
       KEYCLOAK_ISSUER: &issuer https://${KEYCLOAK_HOST:?}/realms/openjcockpit
       KEYCLOAK_JWK_SET_URI: &jwks http://keycloak:8080/realms/openjcockpit/protocol/openid-connect/certs
@@ -245,6 +250,7 @@ services:
       A2A_PUBLIC_BASE_URL: http://embabel-agent-runtime:8082
     depends_on:
       bootstrap: {condition: service_completed_successfully}
+      postgres: {condition: service_healthy}
     networks: [backend, egress]
     deploy:
       resources:

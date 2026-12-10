@@ -100,7 +100,7 @@ class ParkedRunRestartIntegrationTest {
         final ApprovalDecisionService decisions;
 
         Instance(PipelineContinuation continuation) {
-            when(invoker.invoke(any(), anyString(), any())).thenAnswer(inv -> "output of " + inv.getArgument(0));
+            when(invoker.invoke(any(), anyString(), any(), any())).thenAnswer(inv -> "output of " + inv.getArgument(0));
             orchestrator = new EmbabelOrchestrator(new AsyncPipelineRunner(), runStore,
                     new ApprovalGateCoordinator(registry, runStore, gateProperties), registry,
                     mock(WorkflowOrbRunner.class), mock(WorkflowTriggerCoordinator.class), invoker,
@@ -121,7 +121,7 @@ class ParkedRunRestartIntegrationTest {
         }
 
         void verifyInvoked(String key, int count) {
-            verify(invoker, times(count)).invoke(eq(AgentRef.parse(key).orElseThrow()), anyString(), any());
+            verify(invoker, times(count)).invoke(eq(AgentRef.parse(key).orElseThrow()), anyString(), any(), any());
         }
     }
 
@@ -176,7 +176,7 @@ class ParkedRunRestartIntegrationTest {
         after.decisions.submit(runId, decision(ApprovalDecisionKind.ACCEPT_WITH_COMMENTS, 1, "add tests"));
         var message = ArgumentCaptor.forClass(String.class);
         var invocation = ArgumentCaptor.forClass(WorkflowAgentInvoker.Invocation.class);
-        verify(after.invoker).invoke(eq(AgentRef.parse(DEVELOPER).orElseThrow()), message.capture(), invocation.capture());
+        verify(after.invoker).invoke(eq(AgentRef.parse(DEVELOPER).orElseThrow()), message.capture(), invocation.capture(), any());
         assertThat(message.getValue()).contains("add tests").contains("output of " + AgentRef.parse(DEVELOPER).orElseThrow());
         assertThat(invocation.getValue().workflow()).isEqualTo(scope);
         assertThat(durableStatus(runId)).isEqualTo("AWAITING_APPROVAL");
@@ -282,6 +282,6 @@ class ParkedRunRestartIntegrationTest {
         assertThat(parkedRuns.count()).isZero();
         assertThat(durableStatus("run-finished")).isEqualTo("COMPLETED");
         assertThat(after.runStore.get("run-finished")).isNull();
-        verify(after.invoker, never()).invoke(any(), anyString(), any());
+        verify(after.invoker, never()).invoke(any(), anyString(), any(), any());
     }
 }

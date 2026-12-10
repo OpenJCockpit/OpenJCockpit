@@ -108,6 +108,20 @@ Then create the first administrator (the realm has no users):
    VM: `deploy/scripts/deploy-compose.sh <new-tag>`; it takes a `pre-deploy-<tag>` backup first.
 4. The deploy fails (non-zero exit) if health or the smoke test fails. Then roll back (next section).
 
+**Agent runtime task store (from the release that adds A2A tasks).** `embabel-agent-runtime` needs its own
+database `agent_runtime` (role `agent_runtime_app`, secret `AGENT_RUNTIME_DB_PASSWORD`). New installations get
+it from `init-databases.sh`; that script only runs on an empty data directory, so on an **existing**
+installation create it once before upgrading (Flyway then creates the table at the runtime's start):
+
+```sql
+CREATE ROLE agent_runtime_app LOGIN PASSWORD '<AGENT_RUNTIME_DB_PASSWORD>' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE DATABASE agent_runtime OWNER agent_runtime_app;
+REVOKE ALL ON DATABASE agent_runtime FROM PUBLIC;
+```
+
+On Kubernetes also add `AGENT_RUNTIME_DB_PASSWORD` to `openjcockpit-secrets`; with a managed database, create
+the role and database there.
+
 Paused approval gates survive the upgrade (they are stored in `agent_parked_runs`). Runs that were
 executing an agent at that moment end as `RUN_STATE_LOST` and must be restarted; drain them first if that
 matters (wait until the dashboard shows no running runs).

@@ -75,7 +75,7 @@ class EmbabelOrchestratorDefinitionFailureEventTest {
         AgentRunStore runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         EmbabelOrchestrator orchestrator = buildOrchestrator(runStore);
         DefinitionFileReadException failure = realDefinitionFailure(tempDir);
-        when(invoker.invoke(any(), anyString(), any())).thenThrow(failure);
+        when(invoker.invoke(any(), anyString(), any(), any())).thenThrow(failure);
 
         var started = orchestrator.start(requestFor("wf-x"));
         var result = orchestrator.get(started.runId());
@@ -97,7 +97,7 @@ class EmbabelOrchestratorDefinitionFailureEventTest {
         AgentRunStore spiedRunStore = spy(realRunStore);
         EmbabelOrchestrator orchestrator = buildOrchestrator(spiedRunStore);
         DefinitionFileReadException failure = realDefinitionFailure(tempDir);
-        when(invoker.invoke(any(), anyString(), any())).thenThrow(failure);
+        when(invoker.invoke(any(), anyString(), any(), any())).thenThrow(failure);
 
         var started = orchestrator.start(requestFor("wf-x"));
 
@@ -112,7 +112,7 @@ class EmbabelOrchestratorDefinitionFailureEventTest {
         AgentRunStore runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         EmbabelOrchestrator orchestrator = buildOrchestrator(runStore);
         DefinitionFileReadException failure = realDefinitionFailure(tempDir);
-        when(invoker.invoke(any(), anyString(), any())).thenThrow(failure);
+        when(invoker.invoke(any(), anyString(), any(), any())).thenThrow(failure);
 
         var started = orchestrator.start(requestFor("wf-x"));
         var result = orchestrator.get(started.runId());
@@ -129,7 +129,7 @@ class EmbabelOrchestratorDefinitionFailureEventTest {
     void genericRuntimeExceptionRecordsNoWorkflowDefinitionEvent() {
         AgentRunStore runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         EmbabelOrchestrator orchestrator = buildOrchestrator(runStore);
-        when(invoker.invoke(any(), anyString(), any())).thenThrow(new RuntimeException("ai failure"));
+        when(invoker.invoke(any(), anyString(), any(), any())).thenThrow(new RuntimeException("ai failure"));
 
         var started = orchestrator.start(requestFor("wf-x"));
         var result = orchestrator.get(started.runId());

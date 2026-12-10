@@ -31,6 +31,7 @@ spec:
             - {name: KEYCLOAK_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openjcockpit-secrets, key: KEYCLOAK_DB_PASSWORD}}}
             - {name: OPENJCOCKPIT_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openjcockpit-secrets, key: OPENJCOCKPIT_DB_PASSWORD}}}
             - {name: EMBABEL_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openjcockpit-secrets, key: EMBABEL_DB_PASSWORD}}}
+            - {name: AGENT_RUNTIME_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openjcockpit-secrets, key: AGENT_RUNTIME_DB_PASSWORD}}}
             - {name: LITELLM_DB_PASSWORD, valueFrom: {secretKeyRef: {name: openjcockpit-secrets, key: LITELLM_DB_PASSWORD}}}
           securityContext:
             allowPrivilegeEscalation: false
@@ -80,7 +81,8 @@ spec:
         - podSelector:
             matchExpressions:
               - {key: app.kubernetes.io/name, operator: In,
-                 values: [ai-control-service, embabel-agent-service, keycloak, litellm, openjcockpit-backup]}
+                 values: [ai-control-service, embabel-agent-service, embabel-agent-runtime, keycloak, litellm,
+                          openjcockpit-backup]}
       ports: [{port: 5432}]
   egress: []
 ---
@@ -119,7 +121,7 @@ spec:
                 - |
                   out="/backups/$(date -u +%Y%m%dT%H%M%SZ)"; mkdir -p "$out"
                   pg_dumpall -h postgres --globals-only > "$out/globals.sql"
-                  for db in keycloak openjcockpit embabel litellm; do
+                  for db in keycloak openjcockpit embabel agent_runtime litellm; do
                     pg_dump -h postgres -Fc --no-owner "$db" > "$out/$db.dump"
                     pg_restore --list "$out/$db.dump" > /dev/null
                   done

@@ -50,6 +50,21 @@ spec:
           value: prod
         - name: MANAGEMENT_PORT
           value: '9090'
+        # A2A task store (non-blocking message/send polled with tasks/get): database agent_runtime
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: openjcockpit-settings
+              key: DB_HOST
+        - name: DB_URL
+          value: jdbc:postgresql://$(DB_HOST):5432/agent_runtime
+        - name: DB_USERNAME
+          value: agent_runtime_app
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: openjcockpit-secrets
+              key: AGENT_RUNTIME_DB_PASSWORD
         - name: OPENAI_API_KEY
           valueFrom:
             secretKeyRef:

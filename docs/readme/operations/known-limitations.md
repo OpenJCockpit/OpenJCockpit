@@ -69,17 +69,15 @@ what the current stack is and is not suitable for. Read it together with
 
 ## LLM and gateway limitations
 
-- **A wrong or missing LiteLLM gateway key produces two gateway requests, not one.** Both are correctly
-  rejected with 401, fail-closed, and no credential is ever leaked; this is bounded (`max-attempts=2`),
-  not an unbounded retry loop. Root cause: the outer retry wrapper (`embabel-agent-api`'s
-  `LlmDataBindingProperties`) is a `final` third-party class shared across all LLM routes, with no
-  extension point to exclude authentication failures from its generic retry policy. This was
-  investigated and found to have no clean fix confined to that delivery's scope, without either misusing
-  an unrelated exception type or silently changing shared retry behaviour for the unrelated
-  OpenAI/`gpt41Mini` path. Accepted as a documented residual risk, not fixed. Follow-up: request an
-  upstream `embabel-agent-api` enhancement (a predicate/exception-registration hook on
-  `LlmDataBindingProperties`, or a per-route retry-template override point), or accept a scoped
-  compensating control at the LiteLLM/infrastructure layer if this becomes operationally significant.
+- **An agent run is not retried after a failure.** Embabel's only retry (`LlmDataBindingProperties`) re-runs
+  the whole interaction, which for an agent with tools is the entire tool loop, side effects included, and
+  on a timeout the previous attempt's thread keeps running. `max-attempts` is therefore `1`
+  (`LLM_DATA_BINDING_MAX_ATTEMPTS`); a failed run is reported to the workflow. A consequence: a transient
+  model error ends the run instead of being retried at this level.
+- **A model call already in progress is not interrupted when its run times out.** Embabel's operation
+  timeout (`LLM_OPERATION_TIMEOUT`, 50 minutes) abandons the worker thread without stopping it. The run's
+  tool calls are closed when it ends, so that thread performs no further git writes; the model call
+  itself finishes in the background (bounded by the 600-second read timeout) and its result is dropped.
 - **MCP tool-call fidelity through the LiteLLM gateway was not exercised end-to-end during the original
   manual verification.** The default/coding LLM's tool-calling behaviour through the gateway
   (`ollama_chat` provider) is architecturally sound and was verified via static analysis of the
@@ -101,7 +99,8 @@ what the current stack is and is not suitable for. Read it together with
   absent.
 - **No automatic fallback between LLM providers.** Both reverts are manual.
 - **Health is not readiness for inference.** `/actuator/health` reports `UP` when Ollama is unreachable.
-- **A2A limitations.** Only A2A 0.3 and `message/send`; LiteLLM remote agent content is `UNSUPPORTED`;
+- **A2A limitations.** Only A2A 0.3: `message/send` (blocking or as a polled task), `tasks/get`,
+  `tasks/cancel`; no streaming or push notifications. LiteLLM remote agent content is `UNSUPPORTED`;
   gateway guardrail execution per call is not live-verified. See
   [A2A and configuration-driven agents](../integrations/a2a-agents.md#limitations).
 

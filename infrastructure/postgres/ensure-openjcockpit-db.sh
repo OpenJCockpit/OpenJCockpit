@@ -35,6 +35,24 @@ fi
 
 echo "embabel database ready"
 
+# embabel-agent-runtime: A2A task store (non-blocking message/send, tasks/get, tasks/cancel)
+psql -h postgres -U keycloak -d keycloak -v ON_ERROR_STOP=1 <<-'EOSQL'
+  DO $$
+  BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'agent_runtime_app') THEN
+      CREATE USER agent_runtime_app WITH PASSWORD 'agent_runtime_app';
+    END IF;
+  END
+  $$;
+EOSQL
+
+if ! psql -h postgres -U keycloak -d keycloak -tAc "SELECT 1 FROM pg_database WHERE datname='agent_runtime'" | grep -q 1; then
+  psql -h postgres -U keycloak -d keycloak -c "CREATE DATABASE agent_runtime OWNER agent_runtime_app"
+  psql -h postgres -U keycloak -d keycloak -c "GRANT ALL PRIVILEGES ON DATABASE agent_runtime TO agent_runtime_app"
+fi
+
+echo "agent_runtime database ready"
+
 psql -h postgres -U keycloak -d keycloak -v ON_ERROR_STOP=1 <<-'EOSQL'
   DO $$
   BEGIN

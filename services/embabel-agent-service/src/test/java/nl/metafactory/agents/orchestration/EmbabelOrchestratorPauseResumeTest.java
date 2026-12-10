@@ -83,7 +83,7 @@ class EmbabelOrchestratorPauseResumeTest {
     @BeforeEach
     void setUp(@TempDir Path tempDir) {
         invoker = mock(WorkflowAgentInvoker.class);
-        when(invoker.invoke(any(), anyString(), any())).thenAnswer(inv -> "output of " + inv.getArgument(0));
+        when(invoker.invoke(any(), anyString(), any(), any())).thenAnswer(inv -> "output of " + inv.getArgument(0));
 
         runStore = new AgentRunStore(new InMemoryAgentRunPersistence(), event -> { });
         registry = new ApprovalGateRegistry();
@@ -116,7 +116,7 @@ class EmbabelOrchestratorPauseResumeTest {
     }
 
     private void verifyInvoked(String key, int count) {
-        verify(invoker, times(count)).invoke(eq(AgentRef.parse(key).orElseThrow()), anyString(), any());
+        verify(invoker, times(count)).invoke(eq(AgentRef.parse(key).orElseThrow()), anyString(), any(), any());
     }
 
     @Test
@@ -156,7 +156,7 @@ class EmbabelOrchestratorPauseResumeTest {
 
     @Test
     void postResumeFailureReachesFailedWithTheAuditTrailIntact() {
-        when(invoker.invoke(eq(AgentRef.parse(QA).orElseThrow()), anyString(), any()))
+        when(invoker.invoke(eq(AgentRef.parse(QA).orElseThrow()), anyString(), any(), any()))
                 .thenThrow(new AgentInvocationException("qa agent unreachable"));
         var run = orchestrator.start(requestWithGateAfter(DEVELOPER));
 
@@ -196,7 +196,7 @@ class EmbabelOrchestratorPauseResumeTest {
 
         assertThat(orchestrator.get(run.runId()).status()).isEqualTo("AWAITING_APPROVAL");
         var messages = ArgumentCaptor.forClass(String.class);
-        verify(invoker, times(2)).invoke(eq(AgentRef.parse(DEVELOPER).orElseThrow()), messages.capture(), any());
+        verify(invoker, times(2)).invoke(eq(AgentRef.parse(DEVELOPER).orElseThrow()), messages.capture(), any(), any());
         assertThat(messages.getAllValues().get(0)).doesNotContain("Reviewer feedback");
         assertThat(messages.getAllValues().get(1))
                 .contains("# Reviewer feedback on your previous output\nadd error handling")
@@ -302,7 +302,7 @@ class EmbabelOrchestratorPauseResumeTest {
         decisionService.submit(run.runId(), decision(ApprovalDecisionKind.ACCEPT, 1, null));
 
         assertThat(orchestrator.get(run.runId()).status()).isEqualTo("COMPLETED");
-        verify(invoker, never()).invoke(eq(AgentRef.parse(QA).orElseThrow()), anyString(), any());
+        verify(invoker, never()).invoke(eq(AgentRef.parse(QA).orElseThrow()), anyString(), any(), any());
     }
 
     @Test
