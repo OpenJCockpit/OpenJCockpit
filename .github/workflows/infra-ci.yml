@@ -52,8 +52,8 @@ jobs:
           set -euo pipefail
           python3 deploy/scripts/render-prod-realm.py --check
           deploy/scripts/render-prometheusrule.sh --check
-      - name: Shellcheck deployment scripts
-        run: docker run --rm -v "$PWD:/w:ro" -w /w koalaman/shellcheck:v0.10.0 -S warning deploy/scripts/*.sh deploy/compose/postgres/*.sh services/docker/*.sh
+      - name: Shellcheck deployment and local database scripts
+        run: docker run --rm -v "$PWD:/w:ro" -w /w koalaman/shellcheck:v0.10.0 -S warning deploy/scripts/*.sh deploy/compose/postgres/*.sh scripts/upgrade-local-postgres-18-to-19.sh scripts/postgres-upgrade-drill.sh services/docker/*.sh
       - name: validate-env rejects the template and accepts a generated environment
         run: |
           set -euo pipefail
@@ -103,3 +103,5 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: deploy/scripts/backup-restore-drill.sh
+      - name: PostgreSQL 18 to 19 local upgrade drill
+        run: bash scripts/postgres-upgrade-drill.sh
