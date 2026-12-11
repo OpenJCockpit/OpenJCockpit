@@ -144,7 +144,7 @@ agents:
       description: "Implements a designed change as small, reviewable code changes with tests"
       url: "http://embabel-agent-runtime:8082/a2a/software-developer"
       preferredTransport: JSONRPC
-      version: "1.2.0"
+      version: "1.3.0"
       capabilities: {streaming: false, pushNotifications: false, stateTransitionHistory: false}
       defaultInputModes: ["text/plain"]
       defaultOutputModes: ["text/plain"]
