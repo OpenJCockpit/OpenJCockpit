@@ -178,6 +178,9 @@ public class GraphRunner {
             g.skipped().remove(id);
             g.waveRan().remove(id);
         }
+        // Dead-branch notices the previous round queued for the loop's nodes (e.g. the approval's untaken
+        // "approved" port) are stale now: left in place they would skip the successors of the next round.
+        g.frontier().removeIf(t -> t.skip() && nodes.contains(t.nodeId()));
     }
 
     /** A node none of whose inputs will ever deliver: skip it and let its successors learn that. */

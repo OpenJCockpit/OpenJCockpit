@@ -169,6 +169,93 @@ class GraphRunnerTest {
         assertThat(agentEvents.apply(graphRun)).isEqualTo(agentEvents.apply(linearRun));
     }
 
+    // ---- differential tests for the other chain shapes the stage-1 planner accepts (item 8, step 1) -----------
+
+    private AgentRunRequest linearRequest(List<String> agents, String gateAfter) {
+        var gate = gateAfter == null ? null : new nl.metafactory.agents.approval.model.ApprovalGateConfig(true, gateAfter);
+        return new AgentRunRequest("acme", "Build a password reset", agents, "workflow:wf-1", "", null, null, gate, null,
+                "wf-1", "alice", RunInitiator.trigger("test"), List.of("wf-1"));
+    }
+
+    /** What an agent run looks like from outside, minus engine-specific node keys: status and title of the agent events. */
+    private List<String> agentEvents(String runId) {
+        return orchestrator.get(runId).events().stream()
+                .filter(e -> !"AWAITING_APPROVAL".equals(e.status()))
+                .filter(e -> e.agentId().startsWith("local:") || e.agentId().matches("[abc]#\\d+"))
+                .map(e -> e.status() + " " + e.title()).toList();
+    }
+
+    @Test
+    void aChainWithAnApprovalGateRunsIdenticallyOnBothEngines() {
+        replies.put(A, "analysis");
+        var graph = GraphFixtures.graph().agent("a", A).approval("review", "ok?", null).agent("b", B).output("out", "x")
+                .edge("input", "a").edge("a", "review").edge("review", "approved", "b").edge("b", "out").build();
+
+        String linearRun = orchestrator.start(linearRequest(List.of(A, B), A)).runId();
+        assertThat(orchestrator.get(linearRun).status()).isEqualTo("AWAITING_APPROVAL");
+        decisions.submit(linearRun, decide(ApprovalDecisionKind.ACCEPT, 1, null, null));
+        List<String> linearMessages = List.copyOf(messages);
+        messages.clear();
+
+        String graphRun = run(graph);
+        assertThat(orchestrator.get(graphRun).status()).isEqualTo("AWAITING_APPROVAL");
+        decisions.submit(graphRun, decide(ApprovalDecisionKind.ACCEPT, 1, null, "review"));
+
+        assertThat(messages).isEqualTo(linearMessages);
+        assertThat(orchestrator.get(graphRun).status()).isEqualTo(orchestrator.get(linearRun).status()).isEqualTo("COMPLETED");
+        assertThat(agentEvents(graphRun)).isEqualTo(agentEvents(linearRun));
+    }
+
+    @Test
+    void aChainWithAChangesLoopRunsIdenticallyOnBothEngines() {
+        replies.put(A, "draft");
+        var graph = GraphFixtures.graph().agent("a", A).approval("review", "ok?", 2).agent("b", B).output("out", "x")
+                .edge("input", "a").edge("a", "review").edge("review", "changes", "a").edge("review", "approved", "b")
+                .edge("b", "out").build();
+
+        String linearRun = orchestrator.start(linearRequest(List.of(A, B), A)).runId();
+        decisions.submit(linearRun, decide(ApprovalDecisionKind.ACCEPT_WITH_COMMENTS, 1, "Add an expiry", null));
+        decisions.submit(linearRun, decide(ApprovalDecisionKind.ACCEPT, 2, null, null));
+        List<String> linearMessages = List.copyOf(messages);
+        messages.clear();
+
+        String graphRun = run(graph);
+        decisions.submit(graphRun, decide(ApprovalDecisionKind.ACCEPT_WITH_COMMENTS, 1, "Add an expiry", "review"));
+        decisions.submit(graphRun, decide(ApprovalDecisionKind.ACCEPT, 2, null, "review"));
+
+        assertThat(messages).isEqualTo(linearMessages);
+        assertThat(orchestrator.get(graphRun).status()).isEqualTo(orchestrator.get(linearRun).status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void aRejectionEndsTheRunTheSameWayOnBothEngines() {
+        var graph = GraphFixtures.graph().agent("a", A).approval("review", "ok?", null).agent("b", B).output("out", "x")
+                .edge("input", "a").edge("a", "review").edge("review", "approved", "b").edge("b", "out").build();
+
+        String linearRun = orchestrator.start(linearRequest(List.of(A, B), A)).runId();
+        decisions.submit(linearRun, decide(ApprovalDecisionKind.DENY, 1, null, null));
+        String graphRun = run(graph);
+        decisions.submit(graphRun, decide(ApprovalDecisionKind.DENY, 1, null, "review"));
+
+        assertThat(orchestrator.get(graphRun).status()).isEqualTo(orchestrator.get(linearRun).status()).isEqualTo("DENIED");
+        assertThat(messages).hasSize(2);
+    }
+
+    @Test
+    void aFailingAgentEndsTheRunTheSameWayOnBothEngines() {
+        replies.put(B, new RuntimeException("boom"));
+        var graph = GraphFixtures.graph().agent("a", A).agent("b", B).agent("c", C).output("out", "x")
+                .edge("input", "a").edge("a", "b").edge("b", "c").edge("c", "out").build();
+
+        String linearRun = orchestrator.start(linearRequest(List.of(A, B, C), null)).runId();
+        List<String> linearMessages = List.copyOf(messages);
+        messages.clear();
+        String graphRun = run(graph);
+
+        assertThat(messages).isEqualTo(linearMessages).hasSize(2);
+        assertThat(orchestrator.get(graphRun).status()).isEqualTo(orchestrator.get(linearRun).status()).isEqualTo("FAILED");
+    }
+
     @Test
     void promptsAreTemplatedAndFailWhenAReferenceIsNotAvailable() {
         var graph = GraphFixtures.graph().variable("tone", "formal")
