@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 @Component
 public class WorkflowDefinitionRepository {
@@ -16,24 +17,38 @@ public class WorkflowDefinitionRepository {
     private final Path dir;
     private final YamlDefinitionStore store;
     private final WorkflowGraphConverter graphConverter;
+    private final Function<String, List<String>> legacyAgents;
 
     @Autowired
     public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
+                                        WorkflowGraphConverter graphConverter, LegacyAgentLinks legacyLinks) {
+        this(properties, store, graphConverter, legacyLinks::find);
+    }
+
+    /** For a store without a retired linking table: no workflow has a legacy agent order. */
+    public WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
                                         WorkflowGraphConverter graphConverter) {
+        this(properties, store, graphConverter, id -> List.of());
+    }
+
+    private WorkflowDefinitionRepository(WorkflowDefinitionProperties properties, YamlDefinitionStore store,
+                                         WorkflowGraphConverter graphConverter,
+                                         Function<String, List<String>> legacyAgents) {
         this.dir = Path.of(properties.getPath(), "workflows");
         this.store = store;
         this.graphConverter = graphConverter;
+        this.legacyAgents = legacyAgents;
     }
 
     public List<WorkflowDefinition> findAll() {
         return store.listWithKeys(dir, WorkflowDefinition.class).stream()
-                .map(entry -> withDerivedTopology(withGraph(ensureId(entry.getKey(), entry.getValue()))))
+                .map(entry -> withDerivedTopology(withGraph(entry.getKey(), ensureId(entry.getKey(), entry.getValue()))))
                 .toList();
     }
 
     public Optional<WorkflowDefinition> findById(String id) {
         return store.find(dir, id, WorkflowDefinition.class)
-                .map(definition -> withDerivedTopology(withGraph(ensureId(id, definition))));
+                .map(definition -> withDerivedTopology(withGraph(id, ensureId(id, definition))));
     }
 
     /**
@@ -43,8 +58,21 @@ public class WorkflowDefinitionRepository {
      * no return" implicit. The graph reaches disk on the next write ({@link #save}) or the migration.
      * A failed conversion only sets {@code NEEDS_ATTENTION}; it never blocks a read.
      */
-    private WorkflowDefinition withGraph(WorkflowDefinition definition) {
-        return graphConverter.convert(definition);
+    private WorkflowDefinition withGraph(String storedKey, WorkflowDefinition definition) {
+        return graphConverter.convert(withLegacyAgents(storedKey, definition));
+    }
+
+    /**
+     * A file from the release before the graph holds neither a graph nor agents (the agent order was in
+     * the linking table, V4); V8 keeps that table as {@code workflow_agent_refs_legacy}. Without this a
+     * graph-less file would convert to an empty workflow and silently lose its agents.
+     */
+    private WorkflowDefinition withLegacyAgents(String storedKey, WorkflowDefinition definition) {
+        boolean hasAgents = definition.agentIds() != null && !definition.agentIds().isEmpty();
+        if (hasAgents || WorkflowGraphConverter.hasGraph(definition)) {
+            return definition;
+        }
+        return definition.withAgentIds(legacyAgents.apply(hasId(definition) ? definition.id() : storedKey));
     }
 
     /**
@@ -82,8 +110,9 @@ public class WorkflowDefinitionRepository {
         if (hasId(definition)) {
             return definition;
         }
-        WorkflowDefinition withId = withGeneratedId(definition);
-        // Converted first: this rewrite would otherwise strip the topology a graph-less file still carries.
+        // Legacy agents are looked up under the stored key, before the new id exists. Converted first: this
+        // rewrite would otherwise strip the topology a graph-less file still carries.
+        WorkflowDefinition withId = withGeneratedId(withLegacyAgents(storedKey, definition));
         WorkflowDefinition saved = persist(graphConverter.convert(withId));
         if (!withId.id().equals(storedKey)) {
             store.delete(dir, storedKey);

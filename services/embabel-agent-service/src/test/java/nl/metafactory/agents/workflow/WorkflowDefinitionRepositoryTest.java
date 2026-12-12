@@ -261,4 +261,59 @@ class WorkflowDefinitionRepositoryTest {
         properties.setPath(workflowsDir.getParent().toString());
         return properties;
     }
+
+    private WorkflowDefinitionRepository withLegacyLinks(java.util.Map<String, java.util.List<String>> rows) {
+        var properties = new WorkflowDefinitionProperties();
+        properties.setPath(workflowsDir.getParent().toString());
+        var legacy = org.mockito.Mockito.mock(LegacyAgentLinks.class);
+        org.mockito.Mockito.when(legacy.find(org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(call -> rows.getOrDefault(call.<String>getArgument(0), java.util.List.of()));
+        return new WorkflowDefinitionRepository(properties, store,
+                new WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties()), legacy);
+    }
+
+    private WorkflowDefinition preGraphFile(String id) {
+        return new WorkflowDefinition(id, "Legacy", "Project", null, "desc",
+                java.util.List.of(), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null);
+    }
+
+    @Test
+    void aFileFromBeforeTheGraphKeepsTheAgentsItWasLinkedWith() {
+        store.save(workflowsDir, "wf-old", preGraphFile("wf-old"));
+        var repo = withLegacyLinks(java.util.Map.of("wf-old", java.util.List.of("local:analyst", "local:developer")));
+
+        var found = repo.findById("wf-old").orElseThrow();
+
+        assertThat(found.agentIds()).containsExactly("local:analyst", "local:developer");
+        assertThat(found.graphStatus()).isEqualTo(nl.metafactory.agents.workflow.model.WorkflowGraphStatus.CONVERTED);
+        assertThat(repo.findAll()).singleElement().extracting(WorkflowDefinition::agentIds)
+                .isEqualTo(java.util.List.of("local:analyst", "local:developer"));
+    }
+
+    @Test
+    void aFileWithoutAnIdIsRepairedWithTheAgentsLinkedToItsStoredKey() {
+        store.save(workflowsDir, "old-key", preGraphFile(null));
+        var repo = withLegacyLinks(java.util.Map.of("old-key", java.util.List.of("local:analyst")));
+
+        var found = repo.findAll();
+
+        assertThat(found).singleElement().extracting(WorkflowDefinition::agentIds)
+                .isEqualTo(java.util.List.of("local:analyst"));
+    }
+
+    @Test
+    void aFileThatAlreadyHasAGraphOrAgentsIgnoresTheLegacyTable() {
+        var rows = java.util.Map.of("wf-new", java.util.List.of("local:stale"), "wf-lin", java.util.List.of("local:stale"));
+        var repo = withLegacyLinks(rows);
+        repo.save(new WorkflowDefinition("wf-new", "New", "Project", null, "desc",
+                java.util.List.of("local:analyst"), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null));
+        store.save(workflowsDir, "wf-lin", new WorkflowDefinition("wf-lin", "Lin", "Project", null, "desc",
+                java.util.List.of("local:analyst"), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, null));
+
+        assertThat(repo.findById("wf-new").orElseThrow().agentIds()).containsExactly("local:analyst");
+        assertThat(repo.findById("wf-lin").orElseThrow().agentIds()).containsExactly("local:analyst");
+    }
 }
