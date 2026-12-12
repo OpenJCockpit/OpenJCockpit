@@ -77,4 +77,35 @@ public class ApprovalGateCoordinator {
         registry.park(runId, state);
         return true;
     }
+
+    /**
+     * Graph runs: opens the gate of the approval node {@code nodeId} (the graph twin of {@link #pauseAfter}, sharing
+     * its event and log shape) and parks the whole run. Each approval node keeps its own {@link ApprovalGateState} in
+     * the run's graph state; {@code state.gate()} always points at the one that is open.
+     *
+     * @param executionKey the approval node's execution key ({@code nodeId#n}), recorded as the event's agent id
+     * @param maxFeedback  node-level feedback bound; the lower of it and the configured bound applies
+     */
+    public void openAt(PipelineState state, String nodeId, String executionKey, boolean feedbackSupported,
+                       int maxFeedback, StageChangeReport report) {
+        var graph = state.graph();
+        int bound = maxFeedback > 0 ? Math.min(maxFeedback, properties.getMaxFeedbackIterations())
+                : properties.getMaxFeedbackIterations();
+        ApprovalGateState gate = graph.approvals().computeIfAbsent(nodeId,
+                id -> new ApprovalGateState(id, feedbackSupported, bound));
+        state.setGate(gate);
+        graph.setOpenApprovalNode(nodeId);
+        gate.incrementIteration();
+        gate.setLastReport(report);
+        gate.setOpen(true);
+        gate.markOpenedNow();
+
+        String runId = state.runId();
+        runStore.setStatus(runId, "AWAITING_APPROVAL");
+        runStore.recordEvent(runId, executionKey,
+                "Awaiting approval (iteration " + gate.iteration() + "): " + report.message(), "AWAITING_APPROVAL", "");
+        log.info("approval.gate.opened runId={} node={} iteration={} feedbackSupported={}", runId, nodeId,
+                gate.iteration(), gate.feedbackSupported());
+        registry.park(runId, state);
+    }
 }

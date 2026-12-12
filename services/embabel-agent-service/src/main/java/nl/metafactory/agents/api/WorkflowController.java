@@ -8,6 +8,7 @@ import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
 import nl.metafactory.agents.workflow.WorkflowGraphConverter;
 import nl.metafactory.agents.workflow.WorkflowGraphValidator;
+import nl.metafactory.agents.workflow.WorkflowOrbAnchors;
 import nl.metafactory.agents.workflow.WorkflowGroupRepository;
 import nl.metafactory.agents.workflow.model.WorkflowGraphConversionReport;
 import nl.metafactory.agents.workflow.WorkflowLastExecutionService;
@@ -137,7 +138,11 @@ public class WorkflowController {
         WorkflowDefinition existing = findExisting(id);
         // A graph a person saved has been looked at: it no longer needs attention. agentIds and approvalGate
         // are not stored any more; the repository projects them from this graph on every read.
-        return repository.save(existing.withGraph(graph, WorkflowGraphStatus.CONVERTED)).graph();
+        var anchored = WorkflowOrbAnchors.reanchor(existing.withGraph(graph, WorkflowGraphStatus.CONVERTED));
+        // An orb whose agent appears on several nodes cannot be anchored to one: the workflow needs attention.
+        var saved = anchored.ambiguous() > 0
+                ? anchored.definition().withGraph(graph, WorkflowGraphStatus.NEEDS_ATTENTION) : anchored.definition();
+        return repository.save(saved).graph();
     }
 
     /**
@@ -155,7 +160,7 @@ public class WorkflowController {
             }
             var result = graphConverter.fromLinear(definition);
             if (!dryRun) {
-                repository.save(definition.withGraph(result.graph(), result.status()));
+                repository.save(WorkflowOrbAnchors.reanchor(definition.withGraph(result.graph(), result.status())).definition());
             }
             report.add(new WorkflowGraphConversionReport(definition.id(), "CONVERTED", result.status(), result.warnings()));
         }

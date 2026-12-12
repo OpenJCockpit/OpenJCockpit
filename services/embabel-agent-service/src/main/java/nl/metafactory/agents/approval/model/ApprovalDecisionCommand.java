@@ -11,6 +11,12 @@ public record ApprovalDecisionCommand(
         int iteration,
         String comment,
         String actorUsername,
-        String actorSubject
+        String actorSubject,
+        // Graph runs: the approval node this decision is for; null means "the only open gate".
+        String nodeId
 ) {
+    public ApprovalDecisionCommand(ApprovalDecisionKind decision, int iteration, String comment, String actorUsername,
+                                   String actorSubject) {
+        this(decision, iteration, comment, actorUsername, actorSubject, null);
+    }
 }

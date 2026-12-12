@@ -53,7 +53,7 @@ public class ApprovalGateController {
     public ApprovalDecisionResult submitApprovalDecision(@PathVariable String runId,
                                                           @RequestBody ApprovalDecisionRequest request) {
         var command = new ApprovalDecisionCommand(request.decision(), request.iteration(), request.comment(),
-                CurrentUser.username(), CurrentUser.subject());
+                CurrentUser.username(), CurrentUser.subject(), request.nodeId());
         return decisionService.submit(runId, command);
     }
 

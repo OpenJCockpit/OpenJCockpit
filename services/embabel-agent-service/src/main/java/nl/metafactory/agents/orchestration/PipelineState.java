@@ -121,6 +121,17 @@ public class PipelineState {
         completedOrbs.add(key);
     }
 
+    private nl.metafactory.agents.graph.GraphRunState graph;
+
+    /** The graph interpreter's state; null for a linear (chain) run. */
+    public nl.metafactory.agents.graph.GraphRunState graph() {
+        return graph;
+    }
+
+    public void setGraph(nl.metafactory.agents.graph.GraphRunState graph) {
+        this.graph = graph;
+    }
+
     public ApprovalGateState gate() {
         return gate;
     }

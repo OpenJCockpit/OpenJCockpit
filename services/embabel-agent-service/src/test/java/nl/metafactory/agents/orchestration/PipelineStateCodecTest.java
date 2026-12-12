@@ -171,7 +171,7 @@ class PipelineStateCodecTest {
 
     @Test
     void aSnapshotInAnUnsupportedFormatIsRefused() {
-        String json = PipelineStateCodec.write(fullState()).replace("\"formatVersion\":1", "\"formatVersion\":99");
+        String json = PipelineStateCodec.write(fullState()).replace("\"formatVersion\":2", "\"formatVersion\":99");
 
         assertThatThrownBy(() -> PipelineStateCodec.read(json))
                 .isInstanceOf(IllegalStateException.class)

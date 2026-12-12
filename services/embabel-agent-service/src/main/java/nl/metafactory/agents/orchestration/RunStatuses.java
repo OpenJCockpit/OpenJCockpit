@@ -35,6 +35,9 @@ public final class RunStatuses {
     /** The run was blocked (e.g. refused by policy/scope when starting a workflow orb child). */
     public static final String BLOCKED = "BLOCKED";
 
+    /** Graph runs: at least one branch failed and at least one reached the output node. Terminal. */
+    public static final String COMPLETED_WITH_FAILURES = "COMPLETED_WITH_FAILURES";
+
     /** The run is waiting for a child workflow to complete. */
     public static final String AWAITING_CHILD_WORKFLOW = "AWAITING_CHILD_WORKFLOW";
 
@@ -56,6 +59,6 @@ public final class RunStatuses {
     public static boolean isTerminal(String status) {
         return COMPLETED.equals(status) || FAILED.equals(status) || CANCELLED.equals(status)
                 || DENIED.equals(status) || RUN_STATE_LOST.equals(status) || TIMED_OUT.equals(status)
-                || BLOCKED.equals(status);
+                || BLOCKED.equals(status) || COMPLETED_WITH_FAILURES.equals(status);
     }
 }

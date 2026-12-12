@@ -5,6 +5,8 @@ import nl.metafactory.agents.approval.ApprovalGateRegistry;
 import nl.metafactory.agents.approval.StageChangeReports;
 import nl.metafactory.agents.approval.model.StageChangeReport;
 import nl.metafactory.agents.domain.SpecContent;
+import nl.metafactory.agents.graph.GraphRunState;
+import nl.metafactory.agents.graph.GraphRunner;
 import nl.metafactory.agents.gitworkspace.GitWorkspaceBinding;
 import nl.metafactory.agents.workflowrun.WorkflowRunScope;
 import nl.metafactory.agents.workflowrun.WorkflowRunScopes;
@@ -51,6 +53,7 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
     private final AgentRunOutputs agentRunOutputs;
     private final WorkflowRunScopes runScopes;
     private final RunCheckpoints checkpoints;
+    private final GraphRunner graphRunner;
 
     public EmbabelOrchestrator(AsyncPipelineRunner asyncPipelineRunner,
                                AgentRunStore runStore,
@@ -79,7 +82,6 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
                 agentInvoker, agentWorkflowProperties, agentRunOutputs, runScopes, RunCheckpoints.NONE);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public EmbabelOrchestrator(AsyncPipelineRunner asyncPipelineRunner,
                                AgentRunStore runStore,
                                ApprovalGateCoordinator gateCoordinator,
@@ -91,6 +93,24 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
                                AgentRunOutputs agentRunOutputs,
                                WorkflowRunScopes runScopes,
                                RunCheckpoints checkpoints) {
+        this(asyncPipelineRunner, runStore, gateCoordinator, gateRegistry, workflowOrbRunner, workflowTriggerCoordinator,
+                agentInvoker, agentWorkflowProperties, agentRunOutputs, runScopes, checkpoints, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public EmbabelOrchestrator(AsyncPipelineRunner asyncPipelineRunner,
+                               AgentRunStore runStore,
+                               ApprovalGateCoordinator gateCoordinator,
+                               ApprovalGateRegistry gateRegistry,
+                               WorkflowOrbRunner workflowOrbRunner,
+                               WorkflowTriggerCoordinator workflowTriggerCoordinator,
+                               WorkflowAgentInvoker agentInvoker,
+                               AgentWorkflowProperties agentWorkflowProperties,
+                               AgentRunOutputs agentRunOutputs,
+                               WorkflowRunScopes runScopes,
+                               RunCheckpoints checkpoints,
+                               GraphRunner graphRunner) {
+        this.graphRunner = graphRunner;
         this.runScopes = runScopes;
         this.checkpoints = checkpoints;
         this.asyncPipelineRunner = asyncPipelineRunner;
@@ -129,6 +149,9 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
         // for runs on a project, the git workspace ai-control prepared. Registered before the pipeline starts.
         var scope = new WorkflowRunScope(request.workflowId(), runId, gitWorkspace);
         state.setWorkflowScope(scope);
+        if (request.graph() != null) {
+            state.setGraph(new GraphRunState(request.graph().document(), request.graph().triggerSource()));
+        }
         runScopes.register(scope);
         if (gitWorkspace != null) {
             log.info("workflow.run.git-workspace runId={} workspace={}", runId, gitWorkspace.workspaceKey());
@@ -175,6 +198,10 @@ public class EmbabelOrchestrator implements AgentOrchestrator, PipelineContinuat
      * anchored agent with the comments.
      */
     void pipeline(PipelineState s) {
+        if (s.graph() != null) {
+            graphRunner.run(s);
+            return;
+        }
         String runId = s.runId();
         try {
             if (workflowOrbRunner.runOrbsAnchoredTo(s, null)) return;
