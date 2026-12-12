@@ -296,6 +296,10 @@ components:
       $ref: 'schemas/agent.yaml#/AgentEventDto'
     AgentRunDto:
       $ref: 'schemas/agent.yaml#/AgentRunDto'
+    NodeRunStatus:
+      $ref: 'schemas/agent.yaml#/NodeRunStatus'
+    NodeRunStateDto:
+      $ref: 'schemas/agent.yaml#/NodeRunStateDto'
     McpToolRefDto:
       $ref: 'schemas/agent.yaml#/McpToolRefDto'
     AgentSpecDto:

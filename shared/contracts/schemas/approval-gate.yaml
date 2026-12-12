@@ -115,6 +115,11 @@ ApprovalDecisionRequestDto:
     comment:
       type: string
       maxLength: 4000
+    nodeId:
+      type: string
+      description: >-
+        Graph runs with several approval nodes: the approval node this decision is for. Optional; absent means
+        "the only open gate", so existing clients keep working. A node id that is not the open gate is rejected (409).
 
 ApprovalDecisionResultDto:
   type: object

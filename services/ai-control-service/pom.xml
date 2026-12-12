@@ -267,6 +267,8 @@
                                 <importMapping>SpecFileSaveRequest=nl.metafactory.aicontrol.model.SpecFileSaveRequest</importMapping>
                                 <importMapping>SpecErrorResponse=nl.metafactory.aicontrol.api.ProjectSpecController.SpecErrorResponse</importMapping>
                                 <importMapping>AgentEventDto=nl.metafactory.aicontrol.client.AgentEventDto</importMapping>
+                                <importMapping>NodeRunStateDto=nl.metafactory.aicontrol.client.NodeRunStateDto</importMapping>
+                                <importMapping>NodeRunStatus=nl.metafactory.aicontrol.client.NodeRunStatus</importMapping>
                                 <importMapping>AgentRunDto=nl.metafactory.aicontrol.client.AgentRunDto</importMapping>
                                 <importMapping>McpToolRefDto=nl.metafactory.aicontrol.client.McpToolRefDto</importMapping>
                                 <importMapping>AgentSpecDto=nl.metafactory.aicontrol.client.AgentSpecDto</importMapping>
@@ -406,6 +408,8 @@
                                 <schemaMapping>SpecFileSaveRequest=nl.metafactory.aicontrol.model.SpecFileSaveRequest</schemaMapping>
                                 <schemaMapping>SpecErrorResponse=nl.metafactory.aicontrol.api.ProjectSpecController.SpecErrorResponse</schemaMapping>
                                 <schemaMapping>AgentEventDto=nl.metafactory.aicontrol.client.AgentEventDto</schemaMapping>
+                                <schemaMapping>NodeRunStateDto=nl.metafactory.aicontrol.client.NodeRunStateDto</schemaMapping>
+                                <schemaMapping>NodeRunStatus=nl.metafactory.aicontrol.client.NodeRunStatus</schemaMapping>
                                 <schemaMapping>AgentRunDto=nl.metafactory.aicontrol.client.AgentRunDto</schemaMapping>
                                 <schemaMapping>McpToolRefDto=nl.metafactory.aicontrol.client.McpToolRefDto</schemaMapping>
                                 <schemaMapping>AgentSpecDto=nl.metafactory.aicontrol.client.AgentSpecDto</schemaMapping>

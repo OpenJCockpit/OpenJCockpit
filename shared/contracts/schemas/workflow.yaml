@@ -232,6 +232,9 @@ WorkflowDefinitionDto:
         agent catalog (`local:<agent-id>` or `a2a:<provider>:<agent-name>`), projected from the
         workflow's graph when the graph is a chain the runner can execute (empty otherwise). The graph is
         the only stored topology: ignored on write, change it with PUT /api/workflows/{id}/graph.
+        Deprecated: kept read-only for one more release after graph execution ships, then removed. Always
+        empty for a graph that is not a chain; read `graph` instead.
+      deprecated: true
       items:
         type: string
     subagentNames:
@@ -255,8 +258,11 @@ WorkflowDefinitionDto:
     promptInstructions:
       type: string
     # Read-only like agentIds: projected from the graph's approval node, ignored on write.
+    # Deprecated with agentIds: removed one release after graph execution ships; empty for non-chain graphs.
     approvalGate:
-      $ref: '#/ApprovalGateConfigDto'
+      deprecated: true
+      allOf:
+        - $ref: '#/ApprovalGateConfigDto'
     workflowOrbs:
       type: array
       items:
@@ -342,6 +348,13 @@ WorkflowOrbDto:
         Same shape and semantics as ApprovalGateConfigDto.placementStage: one of this
         workflow's own agentIds (an agent reference), after whose completion the orb runs. Absent or blank
         means the orb runs first, before any of this workflow's agent stages (BR-4).
+    placementNodeId:
+      type: string
+      nullable: true
+      description: >-
+        Graph workflows: the id of the agent node after whose first execution the orb runs. Set when the graph
+        is saved if `placementStage` matches the agentRef of exactly one agent node; null with several matching
+        nodes (the orb is then flagged and skipped at run time). Takes precedence over `placementStage`.
 
 WorkflowGroupDto:
   type: object

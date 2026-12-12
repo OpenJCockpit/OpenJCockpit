@@ -18,6 +18,39 @@ AgentEventDto:
       type: string
     evidenceRef:
       type: string
+    nodeId:
+      type: string
+      nullable: true
+      description: >-
+        Graph runs only: the graph node this event belongs to. For a graph run `agentId` carries the
+        execution key, written nodeId#n,; `nodeId` and `iteration` let clients group by node without parsing it.
+        Absent for chain runs.
+    iteration:
+      type: integer
+      format: int32
+      minimum: 1
+      nullable: true
+      description: >-
+        Graph runs only: the 1-based execution count of `nodeId` this event belongs to.
+
+NodeRunStatus:
+  type: string
+  description: Run-time status of one graph node.
+  enum: [PENDING, RUNNING, AWAITING_APPROVAL, OK, FAILED, SKIPPED]
+
+NodeRunStateDto:
+  type: object
+  required:
+    - status
+    - iteration
+  properties:
+    status:
+      $ref: '#/NodeRunStatus'
+    iteration:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many times the node has started in this run (0 while PENDING or SKIPPED).
 
 AgentRunDto:
   type: object
@@ -41,6 +74,10 @@ AgentRunDto:
       type: string
     status:
       type: string
+      description: >-
+        Run status, e.g. RUNNING, AWAITING_APPROVAL, COMPLETED, FAILED, CANCELLED, DENIED, BLOCKED.
+        `COMPLETED_WITH_FAILURES` is terminal and graph runs only: at least one branch failed and at least
+        one reached the output node. Clients show it as "needs attention".
     startedAt:
       type: string
       format: date-time
@@ -62,6 +99,14 @@ AgentRunDto:
       type: string
       format: date-time
       nullable: true
+    nodeStates:
+      type: object
+      nullable: true
+      description: >-
+        Graph runs only (absent for chain runs): the state of every node of the graph the run started with,
+        keyed by node id. Feeds the canvas overlay without a second endpoint.
+      additionalProperties:
+        $ref: '#/NodeRunStateDto'
     failureSummary:
       type: string
       nullable: true
