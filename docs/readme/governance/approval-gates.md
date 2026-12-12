@@ -9,8 +9,10 @@ the reviewer:
 - **Accept with comments**: the anchored agent runs again with the reviewer's feedback and its previous
   output, then the gate opens again (bounded, see below).
 
-Gates are configured per workflow in Workflow Design and are **anchored to an agent reference** in that
-workflow. Decisions are recorded durably in an approval audit trail. The default workflows have no gate
+Gates are configured per workflow in the **Graph** tab of Workflow Design: an approval node placed after an
+agent, with its *changes* port wired back to that agent. The API exposes the gate as a read-only
+`approvalGate` projection of that node (`placementStage` is the agent it follows); write it by saving the
+graph, not by sending `approvalGate`. Decisions are recorded durably in an approval audit trail. The default workflows have no gate
 configured; add one where you want a human decision.
 
 > **Terminology.** This runbook was written when workflows ran a built-in pipeline whose code-writing
@@ -20,8 +22,9 @@ configured; add one where you want a human decision.
 
 ## Example: configure a gate and decide it
 
-A gate is stored in the workflow definition YAML as an `approvalGate` block. `placementStage` is the
-agent reference the gate is anchored to; it must be one of the workflow's own agents.
+The projection of a gate, as it appears in the API and in the workflow definition YAML, is an
+`approvalGate` block. `placementStage` is the agent reference the gate is anchored to; it must be one of
+the workflow's own agents.
 
 ```yaml
 approvalGate:
@@ -29,7 +32,7 @@ approvalGate:
   placementStage: a2a:litellm:software-developer
 ```
 
-You normally set this in Workflow Design. The dashboard decides gates for you; the same three endpoints
+You normally set this by placing an approval node in Workflow Design. The dashboard decides gates for you; the same three endpoints
 are available over the API for scripting. Replace `$API` with your `ai-control-service` base URL (`http://localhost:9080` in the local stack) and
 `$TOKEN` with a Keycloak access token. Reading needs the viewer role; deciding needs
 `openjcockpit-approver` (see [Authorization model](authorization-model.md)).
