@@ -90,8 +90,8 @@ class ProjectWorkflowRunServiceTest {
     @Test
     void aWorkflowWithoutAgentsIsBlockedBeforeAnyWorkspaceIsPrepared() {
         var workflow = mock(WorkflowDefinitionDto.class);
-        when(workflow.agentIds()).thenReturn(List.of());
         when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow));
+        when(client.getWorkflowGraph("wf-1")).thenReturn(Optional.of(java.util.Map.of("nodes", List.of())));
 
         var response = service.startOnProjectWorkspace("wf-1", "spec-1.md", input()).orElseThrow();
 
@@ -103,25 +103,11 @@ class ProjectWorkflowRunServiceTest {
     }
 
     @Test
-    void aGraphTheLoopCannotRunIsBlockedAsNotExecutableNotAsNoAgents() {
+    void aWorkflowWithAgentsStartsAsUsual() {
         var workflow = mock(WorkflowDefinitionDto.class);
-        when(workflow.agentIds()).thenReturn(List.of());
         when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow));
         when(client.getWorkflowGraph("wf-1")).thenReturn(Optional.of(
                 java.util.Map.of("nodes", List.of(java.util.Map.of("id", "agent_1", "type", "agent")))));
-
-        var response = service.startOnProjectWorkspace("wf-1", "spec-1.md", input()).orElseThrow();
-
-        assertThat(response.status()).isEqualTo("BLOCKED");
-        assertThat(response.message()).contains("not executable yet").doesNotContain("has no agents");
-        verifyNoInteractions(jobs);
-    }
-
-    @Test
-    void aWorkflowWithAgentsStartsAsUsual() {
-        var workflow = mock(WorkflowDefinitionDto.class);
-        when(workflow.agentIds()).thenReturn(List.of("local:planner"));
-        when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow));
         when(client.startWorkflow(eq("wf-1"), any())).thenReturn(
                 new WorkflowStartResponseDto("wf-1", "run-1", "RUNNING", Instant.now(), "Workflow started"));
 

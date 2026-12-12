@@ -83,12 +83,9 @@ public class ProjectWorkflowRunService {
         // before the repository is touched (the agent service blocks it too, but only after the workspace
         // is prepared, and a repository problem would then hide the real reason).
         Optional<WorkflowStartResponseDto> notRunnable = client.getWorkflow(workflowId)
-                .filter(w -> w.agentIds() == null || w.agentIds().isEmpty())
+                .filter(w -> !client.getWorkflowGraph(workflowId).map(WorkflowGraphAgents::hasAgentNode).orElse(false))
                 .map(w -> new WorkflowStartResponseDto(workflowId, null, "BLOCKED", Instant.now(),
-                        hasAgentNode(workflowId)
-                                ? "Workflow '" + workflowId + "' has a graph that is not executable yet: only a chain of agents "
-                                        + "with at most one approval is supported. Remove branches, joins and extra approvals."
-                                : "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph."));
+                        "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph."));
         if (notRunnable.isPresent()) {
             return notRunnable;
         }
@@ -204,18 +201,5 @@ public class ProjectWorkflowRunService {
             return "workflow:" + workflowId;
         }
         return selectedSpec.trim();
-    }
-
-    /**
-     * An agent-less projection ({@code agentIds} empty) means either no agent nodes or a graph the run loop
-     * cannot execute yet; the graph tells them apart so the block names the right cause.
-     */
-    private boolean hasAgentNode(String workflowId) {
-        return client.getWorkflowGraph(workflowId)
-                .map(g -> g.get("nodes"))
-                .filter(java.util.Collection.class::isInstance)
-                .map(n -> (java.util.Collection<?>) n)
-                .map(nodes -> nodes.stream().anyMatch(n -> n instanceof java.util.Map<?, ?> m && "agent".equals(m.get("type"))))
-                .orElse(false);
     }
 }

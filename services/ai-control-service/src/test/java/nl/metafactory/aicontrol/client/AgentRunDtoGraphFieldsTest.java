@@ -42,6 +42,6 @@ class AgentRunDtoGraphFieldsTest {
         assertThat(mapper.writeValueAsString(request)).doesNotContain("nodeId");
         assertThat(mapper.writeValueAsString(named)).contains("\"nodeId\":\"review\"");
         assertThat(orb.placementNodeId()).isNull();
-        assertThat(new WorkflowOrbDto("w", WorkflowOrbMode.PARALLEL, "local:a", "agent_1").placementNodeId()).isEqualTo("agent_1");
+        assertThat(new WorkflowOrbDto("w", WorkflowOrbMode.PARALLEL, "agent_1").placementNodeId()).isEqualTo("agent_1");
     }
 }

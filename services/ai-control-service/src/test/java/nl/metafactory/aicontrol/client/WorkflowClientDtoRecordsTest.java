@@ -27,10 +27,10 @@ class WorkflowClientDtoRecordsTest {
 
     @Test
     void workflowOrbDto() {
-        var r = new WorkflowOrbDto("wf-2", WorkflowOrbMode.SEQUENTIAL, "impact");
+        var r = new WorkflowOrbDto("wf-2", WorkflowOrbMode.SEQUENTIAL, "agent_2");
         assertThat(r.workflowId()).isEqualTo("wf-2");
         assertThat(r.mode()).isEqualTo(WorkflowOrbMode.SEQUENTIAL);
-        assertThat(r.placementStage()).isEqualTo("impact");
+        assertThat(r.placementNodeId()).isEqualTo("agent_2");
     }
 
     @Test

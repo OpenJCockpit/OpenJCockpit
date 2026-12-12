@@ -342,8 +342,6 @@ components:
       $ref: 'schemas/workflow.yaml#/ExecutionConfigDto'
     WorkflowDefinitionDto:
       $ref: 'schemas/workflow.yaml#/WorkflowDefinitionDto'
-    ApprovalGateConfigDto:
-      $ref: 'schemas/workflow.yaml#/ApprovalGateConfigDto'
     WorkflowOrbDto:
       $ref: 'schemas/workflow.yaml#/WorkflowOrbDto'
     WorkflowOrbMode:

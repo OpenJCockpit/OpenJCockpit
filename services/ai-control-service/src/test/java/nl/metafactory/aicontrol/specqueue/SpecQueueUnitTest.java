@@ -340,8 +340,8 @@ class SpecQueueUnitTest {
     // ── workflow binding validator ──────────────────────────────────────────
 
     private static WorkflowDefinitionDto wf(String name, String project, String group, boolean prompt) {
-        return new WorkflowDefinitionDto("wf", name, project, group, null, List.of(), List.of(), List.of(),
-                List.of(), null, null, prompt, null, null, null, null, null, null);
+        return new WorkflowDefinitionDto("wf", name, project, group, null, List.of(), List.of(),
+                List.of(), null, null, prompt, null, null, null, null, null, null, null);
     }
 
     private static Code codeOf(Runnable r) {
