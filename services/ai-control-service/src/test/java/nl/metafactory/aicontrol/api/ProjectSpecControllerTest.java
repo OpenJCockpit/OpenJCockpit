@@ -103,14 +103,24 @@ class ProjectSpecControllerTest {
     }
 
     @Test
-    void listSpecFilesReturns502WhenCloneFails() throws Exception {
+    void listSpecFilesReturns409WhenCloneFails() throws Exception {
         when(service.listSpecFiles(projectId)).thenThrow(new GitWorkspaceException(
                 GitWorkspaceJobErrorCode.GIT_CLONE_FAILED, "clone failed"));
 
         mockMvc.perform(get("/api/projects/" + projectId + "/spec-files").with(jwt()))
-               .andExpect(status().isBadGateway())
+               .andExpect(status().isConflict())
                .andExpect(jsonPath("$.code").value("GIT_CLONE_FAILED"))
                .andExpect(jsonPath("$.message").value("GIT_CLONE_FAILED: clone failed"));
+    }
+
+    @Test
+    void listSpecFilesReturns409WhenRepositoryUnavailable() throws Exception {
+        when(service.listSpecFiles(projectId)).thenThrow(new GitWorkspaceException(
+                GitWorkspaceJobErrorCode.GIT_REPOSITORY_UNAVAILABLE, "remote unreachable"));
+
+        mockMvc.perform(get("/api/projects/" + projectId + "/spec-files").with(jwt()))
+               .andExpect(status().isConflict())
+               .andExpect(jsonPath("$.code").value("GIT_REPOSITORY_UNAVAILABLE"));
     }
 
     @Test
