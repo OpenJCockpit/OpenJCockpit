@@ -59,7 +59,15 @@ public class WorkflowDefinitionRepository {
      * A failed conversion only sets {@code NEEDS_ATTENTION}; it never blocks a read.
      */
     private WorkflowDefinition withGraph(String storedKey, WorkflowDefinition definition) {
-        return graphConverter.convert(withLegacyAgents(storedKey, definition));
+        return anchored(graphConverter.convert(withLegacyAgents(storedKey, definition)));
+    }
+
+    /**
+     * Orbs of a workflow that was just converted from its linear form anchor to graph nodes, so the interpreter
+     * (which reads {@code placementNodeId}) does not skip them. Idempotent; an ambiguous anchor stays as it is.
+     */
+    private static WorkflowDefinition anchored(WorkflowDefinition definition) {
+        return WorkflowOrbAnchors.reanchor(definition).definition();
     }
 
     /**
@@ -93,7 +101,7 @@ public class WorkflowDefinitionRepository {
         WorkflowDefinition withId = hasId(definition) ? definition : withGeneratedId(definition);
         // New and imported workflows (and the seed bundle) get their graph here, so a fresh install
         // never holds linear-only workflows (spec section 5, steps 3 and 4).
-        return withDerivedTopology(persist(graphConverter.convert(withId)));
+        return withDerivedTopology(persist(anchored(graphConverter.convert(withId))));
     }
 
     public boolean deleteById(String id) {
@@ -113,7 +121,7 @@ public class WorkflowDefinitionRepository {
         // Legacy agents are looked up under the stored key, before the new id exists. Converted first: this
         // rewrite would otherwise strip the topology a graph-less file still carries.
         WorkflowDefinition withId = withGeneratedId(withLegacyAgents(storedKey, definition));
-        WorkflowDefinition saved = persist(graphConverter.convert(withId));
+        WorkflowDefinition saved = persist(anchored(graphConverter.convert(withId)));
         if (!withId.id().equals(storedKey)) {
             store.delete(dir, storedKey);
         }

@@ -44,6 +44,38 @@ class WorkflowDefinitionRepositoryTest {
                 .ignoringFields("graph", "graphStatus").isEqualTo(workflow);
     }
 
+    private static WorkflowDefinition withOrb(String id) {
+        var orb = new nl.metafactory.agents.workflow.model.WorkflowOrb("wf-child",
+                nl.metafactory.agents.workflow.model.WorkflowOrbMode.SEQUENTIAL, "local:b", null);
+        return new WorkflowDefinition(id, "Chain", "Project", null, "desc",
+                java.util.List.of("local:a", "local:b"), java.util.List.of(), java.util.List.of(), java.util.List.of(),
+                null, null, false, null, "ACTIVE", null, null, null, java.util.List.of(orb), null, null);
+    }
+
+    @Test
+    void savingALinearWorkflowAnchorsItsOrbsToGraphNodes() {
+        var saved = repository.save(withOrb("wf-orb"));
+
+        assertThat(saved.workflowOrbs()).singleElement().satisfies(orb -> {
+            assertThat(orb.placementStage()).isEqualTo("local:b");
+            assertThat(orb.placementNodeId()).isEqualTo("agent_2");
+        });
+        assertThat(repository.findById("wf-orb").orElseThrow().workflowOrbs().get(0).placementNodeId()).isEqualTo("agent_2");
+    }
+
+    @Test
+    void readingAGraphlessFileAnchorsItsOrbsWithoutWritingIt() throws Exception {
+        Files.createDirectories(workflowsDir);
+        store.save(workflowsDir, "wf-old", withOrb("wf-old"));
+        var stored = store.find(workflowsDir, "wf-old", WorkflowDefinition.class).orElseThrow();
+        assertThat(stored.graph()).isNull();
+
+        var read = repository.findById("wf-old").orElseThrow();
+
+        assertThat(read.workflowOrbs().get(0).placementNodeId()).isEqualTo("agent_2");
+        assertThat(store.find(workflowsDir, "wf-old", WorkflowDefinition.class).orElseThrow().graph()).isNull();
+    }
+
     @Test
     void findByIdReturnsEmptyWhenMissing() {
         assertThat(repository.findById("missing")).isEmpty();
