@@ -21,5 +21,17 @@ public record AgentRunRequest(
         String workflowId,
         String startedBy,
         RunInitiator initiator,
-        List<String> chainAncestry
-) {}
+        List<String> chainAncestry,
+        // Graph execution: non-null when the run executes a graph (branches, joins, loops) instead of the
+        // linear agent chain; agentIds then lists the catalog agents of the graph's agent nodes.
+        GraphRunSpec graph
+) {
+    /** A linear (chain) run request: no graph. */
+    public AgentRunRequest(String customerId, String specFile, List<String> agentIds, String requestedBy,
+                           String repositoryUrl, String gitUsername, String gitToken, ApprovalGateConfig approvalGate,
+                           String baseBranch, String workflowId, String startedBy, RunInitiator initiator,
+                           List<String> chainAncestry) {
+        this(customerId, specFile, agentIds, requestedBy, repositoryUrl, gitUsername, gitToken, approvalGate,
+                baseBranch, workflowId, startedBy, initiator, chainAncestry, null);
+    }
+}

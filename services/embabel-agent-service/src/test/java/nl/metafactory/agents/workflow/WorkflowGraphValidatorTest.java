@@ -113,4 +113,35 @@ class WorkflowGraphValidatorTest {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Invalid workflow graph");
         validator.requireValid(converted(List.of("local:a"), null));
     }
+
+    // ---- graph execution v1 rule set -----------------------------------------------------------------------
+
+    @Test
+    void executableProblemsRejectNodeTypesTheRunnerCannotRunAndBadConditions() {
+        Map<String, Object> graph = read("""
+                {"nodes":[
+                  {"id":"input","type":"input","config":{"fields":[]}},
+                  {"id":"x","type":"llm","config":{}},
+                  {"id":"gate","type":"condition","config":{"branches":[
+                    {"id":"a","when":"nothing"},{"id":"else","else":true}]}},
+                  {"id":"gate2","type":"condition","config":{"branches":[{"id":"ok","when":"1 == 1"}]}}],
+                 "edges":[]}""");
+
+        assertThat(WorkflowGraphValidator.executableProblems(graph)).containsExactly(
+                "Node 'x' has type 'llm', which the runner cannot execute yet.",
+                "Condition 'gate' branch 'a': when must contain a comparison operator.");
+    }
+
+    @Test
+    void executableProblemsNeedExactlyOneInputNode() {
+        assertThat(WorkflowGraphValidator.executableProblems(read("{\"nodes\":[],\"edges\":[]}")))
+                .containsExactly("A workflow needs exactly one input node, found 0.");
+        assertThat(WorkflowGraphValidator.executableProblems(read(
+                "{\"nodes\":[{\"id\":\"i\",\"type\":\"input\",\"config\":{}},{\"id\":\"j\",\"type\":\"input\",\"config\":{}}],\"edges\":[]}")))
+                .containsExactly("A workflow needs exactly one input node, found 2.");
+        assertThat(WorkflowGraphValidator.executableProblems(read(
+                "{\"nodes\":[{\"id\":\"i\",\"type\":\"input\",\"config\":{}},{\"id\":\"a\",\"type\":\"agent\",\"config\":{}},"
+                        + "{\"id\":\"o\",\"type\":\"output\",\"config\":{}},{\"id\":\"p\",\"type\":\"approval\",\"config\":{}}],\"edges\":[]}")))
+                .isEmpty();
+    }
 }

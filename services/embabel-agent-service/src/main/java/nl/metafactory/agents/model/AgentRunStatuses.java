@@ -15,7 +15,7 @@ import java.util.Set;
 public final class AgentRunStatuses {
 
     public static final Set<String> TERMINAL_STATUSES =
-            Set.of("COMPLETED", "FAILED", "CANCELLED", "DENIED", "BLOCKED", "TIMED_OUT");
+            Set.of("COMPLETED", "FAILED", "CANCELLED", "DENIED", "BLOCKED", "TIMED_OUT", "COMPLETED_WITH_FAILURES");
 
     /** Sentinel status for a run found non-terminal (interrupted) at startup by a later
      * reconciliation package. Deliberately not a member of {@link #TERMINAL_STATUSES}. */

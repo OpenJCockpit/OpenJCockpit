@@ -83,7 +83,51 @@ public class WorkflowGraphValidator {
         checkAgents(nodes, problems);
         checkReachable(graph, nodes, problems);
         checkReferences(nodes, problems);
+        checkExecutable(graph, nodes, problems);
         return problems;
+    }
+
+    /** Only the executable rule set, for the start path: why this graph cannot run, empty when it can. */
+    public static List<String> executableProblems(Map<String, Object> graph) {
+        List<String> problems = new ArrayList<>();
+        checkExecutable(graph, nodesById(graph, problems), problems);
+        return problems;
+    }
+
+    /** The node types graph execution v1 runs (graph-execution spec section 3). */
+    static final Set<String> EXECUTABLE_TYPES = Set.of("input", "agent", "condition", "approval", "output");
+
+    /**
+     * The "v1 executable" rule set: a graph that can never run is rejected when it is saved or imported rather
+     * than stored. Only node types the interpreter executes, exactly one input, a single comparison per
+     * condition branch. A loop's bound is the designer's rule ({@code graph.cycle-no-limit}); the interpreter
+     * additionally caps every node at the server-side ceiling, so an unbounded loop can never spin.
+     */
+    private static void checkExecutable(Map<String, Object> graph, Map<String, Map<String, Object>> nodes, List<String> problems) {
+        long inputs = 0;
+        for (Map<String, Object> node : nodes.values()) {
+            String type = String.valueOf(node.get("type"));
+            if (!EXECUTABLE_TYPES.contains(type)) {
+                problems.add("Node '" + node.get("id") + "' has type '" + type + "', which the runner cannot execute yet.");
+            }
+            if ("input".equals(type)) {
+                inputs++;
+            }
+            if ("condition".equals(type)) {
+                for (Map<String, Object> branch : maps(map(node.get("config")).get("branches"))) {
+                    if (!Boolean.TRUE.equals(branch.get("else"))) {
+                        String problem = nl.metafactory.agents.graph.ConditionEvaluator
+                                .parse(String.valueOf(branch.get("when"))).problem();
+                        if (problem != null) {
+                            problems.add("Condition '" + node.get("id") + "' branch '" + branch.get("id") + "': " + problem);
+                        }
+                    }
+                }
+            }
+        }
+        if (inputs != 1) {
+            problems.add("A workflow needs exactly one input node, found " + inputs + ".");
+        }
     }
 
     /** The designer's JSON Schema alone, so shared example documents can be checked without a live catalog. */
