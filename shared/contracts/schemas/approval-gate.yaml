@@ -1,5 +1,4 @@
 # Schemas for the workflow human approval gate (workflow-approval-gate delivery, batch B2).
-# ApprovalGateConfigDto lives in workflow.yaml, next to WorkflowDefinitionDto which it extends.
 # See docs/delivery/workflow-approval-gate/02-architecture.md §6.1 for the frozen wire contract.
 
 ApprovalStageOutcome:
@@ -115,6 +114,11 @@ ApprovalDecisionRequestDto:
     comment:
       type: string
       maxLength: 4000
+    nodeId:
+      type: string
+      description: >-
+        Graph runs with several approval nodes: the approval node this decision is for. Optional; absent means
+        "the only open gate", so existing clients keep working. A node id that is not the open gate is rejected (409).
 
 ApprovalDecisionResultDto:
   type: object

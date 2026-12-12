@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -74,25 +75,37 @@ public class ProjectWorkflowRunService {
      */
     public Optional<WorkflowStartResponseDto> startOnProjectWorkspace(String workflowId, String selectedSpec,
                                                                      WorkflowStartInputDto input) {
-        Optional<BoundStart> bound = bindToProjectWorkspace(workflowId, selectedSpec, input, CurrentUser.subject(),
-                CurrentUser.username());
-        if (bound.isEmpty()) {
+        Optional<Project> project = projectOf(input.projectId());
+        if (project.isEmpty()) {
             return Optional.empty();
         }
+        // A workflow without agents cannot run. Say so before a job and a branch are created for it, and
+        // before the repository is touched (the agent service blocks it too, but only after the workspace
+        // is prepared, and a repository problem would then hide the real reason).
+        Optional<WorkflowStartResponseDto> notRunnable = client.getWorkflow(workflowId)
+                .filter(w -> !client.getWorkflowGraph(workflowId).map(WorkflowGraphAgents::hasAgentNode).orElse(false))
+                .map(w -> new WorkflowStartResponseDto(workflowId, null, "BLOCKED", Instant.now(),
+                        "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph."));
+        if (notRunnable.isPresent()) {
+            return notRunnable;
+        }
+
+        BoundStart bound = bind(project.get(), workflowId, selectedSpec, input, CurrentUser.subject(),
+                CurrentUser.username());
 
         WorkflowStartResponseDto response;
         try {
-            response = client.startWorkflow(workflowId, bound.get().input());
+            response = client.startWorkflow(workflowId, bound.input());
         } catch (RuntimeException e) {
-            runNotStarted(bound.get(), e.getClass().getSimpleName());
+            runNotStarted(bound, e.getClass().getSimpleName());
             throw e;
         }
         if (response == null || response.executionId() == null) {
-            runNotStarted(bound.get(), response == null ? null : response.message());
+            runNotStarted(bound, response == null ? null : response.message());
             return Optional.ofNullable(response);
         }
-        runStarted(bound.get(), workflowId, response.executionId());
-        GitWorkspaceJobService.PreparedWorkspace workspace = bound.get().workspace();
+        runStarted(bound, workflowId, response.executionId());
+        GitWorkspaceJobService.PreparedWorkspace workspace = bound.workspace();
         String message = (response.message() == null ? "Workflow started" : response.message())
                 + " — working on branch " + workspace.branch();
         return Optional.of(new WorkflowStartResponseDto(response.workflowId(), response.executionId(), response.status(),
@@ -109,10 +122,12 @@ public class ProjectWorkflowRunService {
      */
     public Optional<BoundStart> bindToProjectWorkspace(String workflowId, String selectedSpec, WorkflowStartInputDto input,
                                                        String subject, String username) {
-        Optional<Project> project = projectOf(input.projectId());
-        if (project.isEmpty()) {
-            return Optional.empty();
-        }
+        return projectOf(input.projectId())
+                .map(project -> bind(project, workflowId, selectedSpec, input, subject, username));
+    }
+
+    private BoundStart bind(Project project, String workflowId, String selectedSpec, WorkflowStartInputDto input,
+                            String subject, String username) {
         if (subject == null || subject.isBlank() || UNKNOWN.equals(subject)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A workflow run on a project needs a signed-in user");
         }
@@ -120,7 +135,7 @@ public class ProjectWorkflowRunService {
 
         GitWorkspaceJobService.PreparedWorkspace workspace;
         try {
-            workspace = jobs.prepareWorkflowRunWorkspace(project.get().getId(), workflowId, specRef(workflowId, selectedSpec),
+            workspace = jobs.prepareWorkflowRunWorkspace(project.getId(), workflowId, specRef(workflowId, selectedSpec),
                     username);
         } catch (GitWorkspaceException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
@@ -136,7 +151,7 @@ public class ProjectWorkflowRunService {
             jobs.workflowRunNotStarted(workspace.jobId(), "the run could not be bound to its git workspace");
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "The run could not be bound to its git workspace");
         }
-        return Optional.of(new BoundStart(workspace, input.withGitWorkspaceTicket(ticket)));
+        return new BoundStart(workspace, input.withGitWorkspaceTicket(ticket));
     }
 
     /** The bound run started: its job follows the run and makes the final commit and push when it ends. */

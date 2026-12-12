@@ -130,9 +130,48 @@ class PipelineStateCodecTest {
         assertThat(restored.gate().openedAt()).isNull();
     }
 
+    /**
+     * A snapshot frozen in the shape the build before the workflow graph (ADR 002, P1 to P5) wrote. The
+     * graph changed how a workflow is stored, not the parked state: a resumed run is rebuilt from this
+     * snapshot alone and never re-reads the workflow definition. If this test needs editing, a run parked
+     * by the previous release no longer resumes, and {@code FORMAT_VERSION} must be handled in a migration.
+     */
+    @Test
+    void aSnapshotParkedByThePreGraphBuildStillResumes() {
+        String json = """
+                {"formatVersion":1,"runId":"run-legacy",
+                 "spec":{"specId":"run-legacy","fileName":"spec.md","content":"the spec","repositoryUrl":"https://example.invalid/repo.git"},
+                 "selectedAgentIds":["local:analyst","a2a:litellm:developer"],
+                 "request":{"customerId":"cust1","specFile":"the spec","agentIds":["local:analyst","a2a:litellm:developer"],
+                   "requestedBy":"workflow:wf-legacy","repositoryUrl":"https://example.invalid/repo.git","gitUsername":"bob",
+                   "gitToken":null,"approvalGate":{"enabled":true,"placementStage":"a2a:litellm:developer"},
+                   "baseBranch":"main","workflowId":"wf-legacy","startedBy":"alice","initiator":null,"chainAncestry":["wf-legacy"]},
+                 "completedStages":["local:analyst"],"completedOrbs":[],
+                 "agentOutputs":{"local:analyst":"analysis"},
+                 "gate":{"placementStage":"a2a:litellm:developer","feedbackSupported":true,"maxFeedbackIterations":3,
+                   "iteration":1,"open":true,"acceptedFinal":false,"decidedIterations":[],"commentHistory":[],
+                   "pendingFeedback":null,"lastReport":null,"retainedBranch":null,"retainedPullRequestUrl":null,
+                   "openedAt":"2026-10-27T10:15:30Z"},
+                 "workflowScope":{"workflowId":"wf-legacy","workflowRunId":"run-legacy","gitWorkspace":null}}
+                """;
+
+        var restored = PipelineStateCodec.read(json);
+
+        assertThat(restored.runId()).isEqualTo("run-legacy");
+        assertThat(restored.request().agentIds()).containsExactly("local:analyst", DEV);
+        assertThat(restored.request().workflowId()).isEqualTo("wf-legacy");
+        assertThat(restored.request().approvalGate()).isEqualTo(new ApprovalGateConfig(true, DEV));
+        assertThat(restored.isDone("local:analyst")).isTrue();
+        assertThat(restored.isDone(DEV)).isFalse();
+        assertThat(restored.agentOutputs).containsEntry("local:analyst", "analysis");
+        assertThat(restored.gate().isOpen()).isTrue();
+        assertThat(restored.gate().placementStage()).isEqualTo(DEV);
+        assertThat(restored.workflowScope().workflowId()).isEqualTo("wf-legacy");
+    }
+
     @Test
     void aSnapshotInAnUnsupportedFormatIsRefused() {
-        String json = PipelineStateCodec.write(fullState()).replace("\"formatVersion\":1", "\"formatVersion\":99");
+        String json = PipelineStateCodec.write(fullState()).replace("\"formatVersion\":2", "\"formatVersion\":99");
 
         assertThatThrownBy(() -> PipelineStateCodec.read(json))
                 .isInstanceOf(IllegalStateException.class)

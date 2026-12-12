@@ -3,6 +3,7 @@ package nl.metafactory.aicontrol.api;
 import nl.metafactory.aicontrol.client.EmbabelAgentClient;
 import nl.metafactory.common.policy.PolicyDecisionAuditEntry;
 import nl.metafactory.aicontrol.client.WorkflowDefinitionDto;
+import nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto;
 import nl.metafactory.aicontrol.client.WorkflowExportBundleDto;
 import nl.metafactory.aicontrol.client.WorkflowImportResultDto;
 import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -64,10 +66,27 @@ public class WorkflowController implements WorkflowApi {
     }
 
     @Override
+    public ResponseEntity<List<WorkflowGraphConversionReportDto>> convertToGraph(Boolean dryRun) {
+        return ResponseEntity.ok(client.convertWorkflowsToGraph(dryRun == null || dryRun));
+    }
+
+    @Override
     public ResponseEntity<WorkflowDefinitionDto> get(String id) {
         WorkflowDefinitionDto workflow = client.getWorkflow(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
         return ResponseEntity.ok(workflow);
+    }
+
+    @Override
+    public ResponseEntity<Map<String, Object>> getGraph(String id) {
+        return ResponseEntity.ok(client.getWorkflowGraph(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Workflow or graph not found: " + id)));
+    }
+
+    @Override
+    public ResponseEntity<Map<String, Object>> putGraph(String id, Map<String, Object> graph) {
+        return ResponseEntity.ok(client.putWorkflowGraph(id, graph));
     }
 
     @Override

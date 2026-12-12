@@ -57,7 +57,7 @@ public class ProjectSpecController implements ProjectSpecApi {
     public ResponseEntity<SpecErrorResponse> handleGitWorkspaceException(GitWorkspaceException e) {
         HttpStatus status = switch (e.getErrorCode()) {
             case NO_SELECTED_PROJECT, PROJECT_NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case PROJECT_INACTIVE, GIT_URL_MISSING, GIT_AUTH_FAILED, NO_CHANGES -> HttpStatus.CONFLICT;
+            case PROJECT_INACTIVE, GIT_URL_MISSING, GIT_AUTH_FAILED, GIT_CLONE_FAILED, GIT_REPOSITORY_UNAVAILABLE, NO_CHANGES -> HttpStatus.CONFLICT;
             default -> HttpStatus.BAD_GATEWAY;
         };
         log.warn("Spec request failed with {}: {}", status.value(), e.getMessage(), e.getCause());

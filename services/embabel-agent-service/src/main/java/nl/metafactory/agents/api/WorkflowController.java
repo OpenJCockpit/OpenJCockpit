@@ -6,11 +6,16 @@ import nl.metafactory.agents.security.SpecQueueOnBehalfOf;
 import nl.metafactory.agents.workflow.WorkflowDefinitionRepository;
 import nl.metafactory.agents.workflow.WorkflowDefinitionValidator;
 import nl.metafactory.agents.workflow.WorkflowExecutionService;
+import nl.metafactory.agents.workflow.WorkflowGraphConverter;
+import nl.metafactory.agents.workflow.WorkflowGraphValidator;
+import nl.metafactory.agents.workflow.WorkflowOrbAnchors;
 import nl.metafactory.agents.workflow.WorkflowGroupRepository;
+import nl.metafactory.agents.workflow.model.WorkflowGraphConversionReport;
 import nl.metafactory.agents.workflow.WorkflowLastExecutionService;
 import nl.metafactory.agents.workflow.WorkflowOrbValidator;
 import nl.metafactory.agents.workflow.model.WorkflowDefinition;
 import nl.metafactory.agents.workflow.model.WorkflowExportBundle;
+import nl.metafactory.agents.workflow.model.WorkflowGraphStatus;
 import nl.metafactory.agents.workflow.model.WorkflowGroup;
 import nl.metafactory.agents.workflow.model.WorkflowImportResult;
 import nl.metafactory.agents.workflow.model.WorkflowStartInput;
@@ -25,6 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/workflows")
@@ -39,13 +46,19 @@ public class WorkflowController {
     private final WorkflowDefinitionValidator validator;
     private final WorkflowOrbValidator orbValidator;
     private final WorkflowLastExecutionService lastExecutionService;
+    private final WorkflowGraphValidator graphValidator;
+    private final WorkflowGraphConverter graphConverter;
 
     public WorkflowController(WorkflowDefinitionRepository repository, WorkflowGroupRepository groupRepository,
                                WorkflowExecutionService executionService,
                                PolicyDecisionLogExportService decisionLogExportService,
                                WorkflowDefinitionValidator validator,
                                WorkflowOrbValidator orbValidator,
-                               WorkflowLastExecutionService lastExecutionService) {
+                               WorkflowLastExecutionService lastExecutionService,
+                               WorkflowGraphValidator graphValidator,
+                               WorkflowGraphConverter graphConverter) {
+        this.graphValidator = graphValidator;
+        this.graphConverter = graphConverter;
         this.repository = repository;
         this.groupRepository = groupRepository;
         this.executionService = executionService;
@@ -57,7 +70,8 @@ public class WorkflowController {
 
     @GetMapping
     public List<WorkflowDefinition> list() {
-        return lastExecutionService.withLastExecution(repository.findAll());
+        return lastExecutionService.withLastExecution(repository.findAll()).stream()
+                .map(WorkflowController::withoutGraph).toList();
     }
 
     /** Exports all workflows and groups as a single JSON bundle. */
@@ -84,6 +98,8 @@ public class WorkflowController {
         List<WorkflowGroup> groups = bundle.groups() != null ? bundle.groups() : List.of();
         List<WorkflowDefinition> workflows = bundle.workflows() != null ? bundle.workflows() : List.of();
         workflows.forEach(validator::validateStructuralRulesForImport);
+        // Bundles that carry a graph are validated; bundles without one are converted when saved.
+        workflows.stream().filter(WorkflowGraphConverter::hasGraph).forEach(w -> graphValidator.requireValid(w.graph()));
         groups.forEach(groupRepository::save);
         workflows.forEach(repository::save);
         List<String> violations = new ArrayList<>();
@@ -97,22 +113,89 @@ public class WorkflowController {
     public WorkflowDefinition get(@PathVariable String id) {
         WorkflowDefinition definition = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
-        return lastExecutionService.withLastExecution(definition);
+        return withoutGraph(lastExecutionService.withLastExecution(definition));
+    }
+
+    /** The graph document alone; 404 when the workflow does not exist or has no graph yet. */
+    @GetMapping("/{id}/graph")
+    public Map<String, Object> getGraph(@PathVariable String id) {
+        Map<String, Object> graph = findExisting(id).graph();
+        if (graph == null || graph.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow has no graph: " + id);
+        }
+        return graph;
+    }
+
+    /**
+     * Replaces the graph document after schema and structural validation (spec section 6).
+     */
+    @PutMapping("/{id}/graph")
+    public Map<String, Object> putGraph(@PathVariable String id, @RequestBody Map<String, Object> graph) {
+        if (graph == null || graph.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A graph document must not be empty");
+        }
+        graphValidator.requireValid(graph);
+        WorkflowDefinition existing = findExisting(id);
+        // A graph a person saved has been looked at: it no longer needs attention. agentIds and approvalGate
+        // are not stored any more; the repository projects them from this graph on every read.
+        var anchored = WorkflowOrbAnchors.reanchor(existing.withGraph(graph, WorkflowGraphStatus.CONVERTED));
+        // An orb whose agent appears on several nodes cannot be anchored to one: the workflow needs attention.
+        var saved = anchored.ambiguous() > 0
+                ? anchored.definition().withGraph(graph, WorkflowGraphStatus.NEEDS_ATTENTION) : anchored.definition();
+        return repository.save(saved).graph();
+    }
+
+    /**
+     * Admin conversion report (spec section 5, step 2). With {@code dryRun=true} (the default)
+     * nothing is written; otherwise every workflow without a graph is converted and saved.
+     */
+    @PostMapping("/convert-to-graph")
+    public List<WorkflowGraphConversionReport> convertToGraph(@RequestParam(defaultValue = "true") boolean dryRun) {
+        List<WorkflowGraphConversionReport> report = new ArrayList<>();
+        for (WorkflowDefinition definition : repository.findAll()) {
+            if (WorkflowGraphConverter.hasGraph(definition)) {
+                report.add(new WorkflowGraphConversionReport(definition.id(), "ALREADY_CONVERTED",
+                        definition.graphStatus(), List.of()));
+                continue;
+            }
+            var result = graphConverter.fromLinear(definition);
+            if (!dryRun) {
+                repository.save(WorkflowOrbAnchors.reanchor(definition.withGraph(result.graph(), result.status())).definition());
+            }
+            report.add(new WorkflowGraphConversionReport(definition.id(), "CONVERTED", result.status(), result.warnings()));
+        }
+        return report;
+    }
+
+    private WorkflowDefinition findExisting(String id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
+    }
+
+    /** List and single-workflow responses carry the status but never the (large) graph document. */
+    private static WorkflowDefinition withoutGraph(WorkflowDefinition definition) {
+        return definition.graph() == null ? definition : definition.withGraph(null, definition.graphStatus());
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public WorkflowDefinition create(@RequestBody WorkflowDefinition definition) {
         validator.validateForWrite(definition);
-        return repository.save(definition);
+        // The graph is written only through PUT /{id}/graph or an import, never through the linear body; the
+        // repository converts the body's linear fields, so a new workflow always has a graph (an empty starter
+        // graph, flagged NEEDS_ATTENTION, when it has no agents yet).
+        return withoutGraph(repository.save(definition.withGraph(null, null)));
     }
 
     @PutMapping("/{id}")
     public WorkflowDefinition update(@PathVariable String id, @RequestBody WorkflowDefinition definition) {
-        validator.validateForWrite(definition);
-        repository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id));
-        return repository.save(definition);
+        WorkflowDefinition existing = findExisting(id);
+        // The agents and the approval gate come from the stored graph, whatever the body says: they are a
+        // projection of it, and changing them means PUT /api/workflows/{id}/graph. The body's copy is only
+        // replaced here so the write checks (orb anchors) run against what the workflow really has.
+        WorkflowDefinition incoming = definition.withTopology(existing.agentIds(), existing.approvalGate());
+        validator.validateForWrite(incoming);
+        return withoutGraph(repository.save(incoming.withGraph(existing.graph(), existing.graphStatus())));
     }
 
     /**

@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_agent_research",
+  "name": "Agent research",
+  "description": "An agent with a knowledge base search tool answers a question.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "question",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "researcher",
+      "type": "agent",
+      "label": "Researcher",
+      "config": {
+        "agentRef": "local:researcher",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "systemPrompt": "You answer questions using the knowledge base. Cite the articles you used.",
+        "prompt": "Answer this question: {{input1.question}}",
+        "tools": ["search_kb"],
+        "maxSteps": 8
+      }
+    },
+    {
+      "id": "answer",
+      "type": "output",
+      "config": {
+        "value": "{{researcher.text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "researcher"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "researcher"
+      },
+      "target": {
+        "node": "answer"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 0
+      },
+      "researcher": {
+        "x": 240,
+        "y": 0
+      },
+      "answer": {
+        "x": 560,
+        "y": 0
+      }
+    }
+  }
+}

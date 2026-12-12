@@ -112,7 +112,8 @@ class WorkflowPrimitiveDefaultingIntegrationTest {
     @Test
     void genuineValidationFailureStillProducesRealValidationDetailNotAJacksonDiagnostic() {
         Map<String, Object> body = validWorkflowBodyOmittingPromptRequired("wf-primitive-default-it-2");
-        body.put("agentIds", List.of());
+        body.remove("projectName");
+        body.remove("groupId");
 
         ResponseEntity<Map> response = restTemplate.exchange("/api/workflows", HttpMethod.POST,
                 new HttpEntity<>(body, authenticatedJsonHeaders()), Map.class);
@@ -122,7 +123,7 @@ class WorkflowPrimitiveDefaultingIntegrationTest {
         assertThat(message).isInstanceOf(String.class);
         assertThat((String) message)
                 .as("a genuine validation failure must still carry real, specific validation detail")
-                .contains("At least one agent must be linked")
+                .contains("must be linked to a project")
                 .doesNotContain("FAIL_ON_NULL_FOR_PRIMITIVES")
                 .doesNotContain("JSON parse error");
     }

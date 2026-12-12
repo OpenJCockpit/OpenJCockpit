@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_triage",
+  "name": "Support triage",
+  "description": "Scores how likely a ticket is a refund request with a JEV noul question, then a condition node routes it.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "ticket",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "jev1",
+      "type": "jev",
+      "label": "Refund likelihood",
+      "config": {
+        "model": "jev-latest",
+        "state": "{{input1.ticket}}",
+        "questions": [
+          {
+            "id": "refund",
+            "type": "noul",
+            "instructions": "Is the customer asking for a refund?"
+          }
+        ]
+      }
+    },
+    {
+      "id": "route",
+      "type": "condition",
+      "label": "Route",
+      "config": {
+        "branches": [
+          {
+            "id": "billing",
+            "when": "{{jev1.refund.noul}} > 0.7"
+          },
+          {
+            "id": "other",
+            "else": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "to_billing",
+      "type": "output",
+      "config": {
+        "value": "route to billing"
+      }
+    },
+    {
+      "id": "to_general",
+      "type": "output",
+      "config": {
+        "value": "route to general support"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "jev1"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "jev1"
+      },
+      "target": {
+        "node": "route"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "route",
+        "port": "billing"
+      },
+      "target": {
+        "node": "to_billing"
+      },
+      "label": "billing"
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "route",
+        "port": "other"
+      },
+      "target": {
+        "node": "to_general"
+      },
+      "label": "other"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "group1",
+      "kind": "group",
+      "title": "Classify and route",
+      "color": "blue",
+      "members": ["jev1", "route"]
+    },
+    {
+      "id": "note1",
+      "kind": "note",
+      "text": "Notes and groups are documentation only. They are saved with the workflow but never run.",
+      "color": "yellow"
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 112
+      },
+      "jev1": {
+        "x": 240,
+        "y": 112
+      },
+      "route": {
+        "x": 560,
+        "y": 112
+      },
+      "to_billing": {
+        "x": 880,
+        "y": 32
+      },
+      "to_general": {
+        "x": 880,
+        "y": 192
+      },
+      "group1": {
+        "x": 216,
+        "y": 72
+      },
+      "note1": {
+        "x": 240,
+        "y": 300
+      }
+    },
+    "sizes": {
+      "group1": {
+        "w": 560,
+        "h": 136
+      },
+      "note1": {
+        "w": 240,
+        "h": 100
+      }
+    }
+  }
+}

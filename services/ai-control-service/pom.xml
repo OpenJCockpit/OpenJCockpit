@@ -267,6 +267,8 @@
                                 <importMapping>SpecFileSaveRequest=nl.metafactory.aicontrol.model.SpecFileSaveRequest</importMapping>
                                 <importMapping>SpecErrorResponse=nl.metafactory.aicontrol.api.ProjectSpecController.SpecErrorResponse</importMapping>
                                 <importMapping>AgentEventDto=nl.metafactory.aicontrol.client.AgentEventDto</importMapping>
+                                <importMapping>NodeRunStateDto=nl.metafactory.aicontrol.client.NodeRunStateDto</importMapping>
+                                <importMapping>NodeRunStatus=nl.metafactory.aicontrol.client.NodeRunStatus</importMapping>
                                 <importMapping>AgentRunDto=nl.metafactory.aicontrol.client.AgentRunDto</importMapping>
                                 <importMapping>McpToolRefDto=nl.metafactory.aicontrol.client.McpToolRefDto</importMapping>
                                 <importMapping>AgentSpecDto=nl.metafactory.aicontrol.client.AgentSpecDto</importMapping>
@@ -306,6 +308,8 @@
                                 <importMapping>ExternalSkillDto=nl.metafactory.aicontrol.model.ExternalSkillDto</importMapping>
                                 <importMapping>SkillCatalogSourceStatusDto=nl.metafactory.aicontrol.model.SkillCatalogSourceStatusDto</importMapping>
                                 <importMapping>ApprovalGateConfigDto=nl.metafactory.aicontrol.client.ApprovalGateConfigDto</importMapping>
+                                <importMapping>WorkflowGraphStatus=nl.metafactory.aicontrol.client.WorkflowGraphStatus</importMapping>
+                                <importMapping>WorkflowGraphConversionReportDto=nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto</importMapping>
                                 <importMapping>WorkflowOrbDto=nl.metafactory.aicontrol.client.WorkflowOrbDto</importMapping>
                                 <importMapping>WorkflowOrbMode=nl.metafactory.aicontrol.client.WorkflowOrbMode</importMapping>
                                 <importMapping>ApprovalStageOutcome=nl.metafactory.aicontrol.client.ApprovalStageOutcome</importMapping>
@@ -404,6 +408,8 @@
                                 <schemaMapping>SpecFileSaveRequest=nl.metafactory.aicontrol.model.SpecFileSaveRequest</schemaMapping>
                                 <schemaMapping>SpecErrorResponse=nl.metafactory.aicontrol.api.ProjectSpecController.SpecErrorResponse</schemaMapping>
                                 <schemaMapping>AgentEventDto=nl.metafactory.aicontrol.client.AgentEventDto</schemaMapping>
+                                <schemaMapping>NodeRunStateDto=nl.metafactory.aicontrol.client.NodeRunStateDto</schemaMapping>
+                                <schemaMapping>NodeRunStatus=nl.metafactory.aicontrol.client.NodeRunStatus</schemaMapping>
                                 <schemaMapping>AgentRunDto=nl.metafactory.aicontrol.client.AgentRunDto</schemaMapping>
                                 <schemaMapping>McpToolRefDto=nl.metafactory.aicontrol.client.McpToolRefDto</schemaMapping>
                                 <schemaMapping>AgentSpecDto=nl.metafactory.aicontrol.client.AgentSpecDto</schemaMapping>
@@ -443,6 +449,8 @@
                                 <schemaMapping>ExternalSkillDto=nl.metafactory.aicontrol.model.ExternalSkillDto</schemaMapping>
                                 <schemaMapping>SkillCatalogSourceStatusDto=nl.metafactory.aicontrol.model.SkillCatalogSourceStatusDto</schemaMapping>
                                 <schemaMapping>ApprovalGateConfigDto=nl.metafactory.aicontrol.client.ApprovalGateConfigDto</schemaMapping>
+                                <schemaMapping>WorkflowGraphStatus=nl.metafactory.aicontrol.client.WorkflowGraphStatus</schemaMapping>
+                                <schemaMapping>WorkflowGraphConversionReportDto=nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto</schemaMapping>
                                 <schemaMapping>WorkflowOrbDto=nl.metafactory.aicontrol.client.WorkflowOrbDto</schemaMapping>
                                 <schemaMapping>WorkflowOrbMode=nl.metafactory.aicontrol.client.WorkflowOrbMode</schemaMapping>
                                 <schemaMapping>ApprovalStageOutcome=nl.metafactory.aicontrol.client.ApprovalStageOutcome</schemaMapping>

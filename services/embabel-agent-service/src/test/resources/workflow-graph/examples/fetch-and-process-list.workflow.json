@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_fetch_process",
+  "name": "Fetch and process a list of records",
+  "description": "Fetches a list of records over HTTP, then maps over it to summarize each one. maxIterations bounds the loop.",
+  "settings": {
+    "maxIterations": 20
+  },
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "source_url",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fetch",
+      "type": "http",
+      "label": "Fetch records",
+      "config": {
+        "method": "GET",
+        "url": "{{input1.source_url}}",
+        "headers": {
+          "Accept": "application/json"
+        },
+        "body": "",
+        "auth": {
+          "type": "none"
+        }
+      }
+    },
+    {
+      "id": "map1",
+      "type": "map",
+      "label": "For each record",
+      "config": {
+        "items": "{{fetch.body}}",
+        "concurrency": "sequential"
+      }
+    },
+    {
+      "id": "summarize",
+      "type": "llm",
+      "label": "Summarize record",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "Summarize this record in one sentence (item {{map1.index}}):\n\n{{map1.item}}",
+        "temperature": 0.2,
+        "maxTokens": 200
+      }
+    },
+    {
+      "id": "out1",
+      "type": "output",
+      "config": {
+        "value": "All records processed."
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "fetch"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "fetch"
+      },
+      "target": {
+        "node": "map1"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "map1",
+        "port": "item"
+      },
+      "target": {
+        "node": "summarize"
+      },
+      "label": "item"
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "summarize"
+      },
+      "target": {
+        "node": "map1",
+        "port": "next"
+      },
+      "label": "next"
+    },
+    {
+      "id": "e5",
+      "source": {
+        "node": "map1",
+        "port": "done"
+      },
+      "target": {
+        "node": "out1"
+      },
+      "label": "done"
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 100
+      },
+      "fetch": {
+        "x": 240,
+        "y": 100
+      },
+      "map1": {
+        "x": 520,
+        "y": 100
+      },
+      "summarize": {
+        "x": 800,
+        "y": 240
+      },
+      "out1": {
+        "x": 800,
+        "y": 0
+      }
+    }
+  }
+}

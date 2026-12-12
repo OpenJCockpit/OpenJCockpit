@@ -1,0 +1,266 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_feature_showcase",
+  "name": "Feature showcase",
+  "description": "Ticket triage that touches every built-in node type: retrieval, a JEV score gates an approval-then-agent escalation path, and the other branch fetches, transforms and maps over a list of records with a tool + LLM loop.",
+  "settings": {
+    "maxIterations": 20
+  },
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          { "name": "ticket", "type": "string", "required": true },
+          { "name": "customer_id", "type": "string", "required": true }
+        ]
+      }
+    },
+    {
+      "id": "retrieval1",
+      "type": "retrieval",
+      "label": "Search KB",
+      "config": {
+        "source": "knowledge_base",
+        "query": "{{input1.ticket}}",
+        "topK": 5,
+        "minScore": 0.5
+      }
+    },
+    {
+      "id": "jev1",
+      "type": "jev",
+      "label": "Score urgency",
+      "config": {
+        "model": "jev-latest",
+        "state": "{{input1.ticket}}\n\nRelevant context:\n{{retrieval1.results}}",
+        "questions": [
+          {
+            "id": "urgency",
+            "type": "noul",
+            "instructions": "How urgent is this ticket, from 0 (not urgent) to 1 (urgent)?"
+          }
+        ]
+      }
+    },
+    {
+      "id": "condition1",
+      "type": "condition",
+      "label": "Urgent?",
+      "config": {
+        "branches": [
+          { "id": "urgent", "when": "{{jev1.urgency.noul}} > 0.7" },
+          { "id": "normal", "else": true }
+        ]
+      }
+    },
+    {
+      "id": "approval1",
+      "type": "approval",
+      "label": "Escalate to human?",
+      "config": {
+        "prompt": "Escalate ticket from {{input1.customer_id}} to a human agent? Urgency score: {{jev1.urgency.noul}}",
+        "assignedTo": "{{input1.customer_id}}",
+        "timeoutMs": 3600000,
+        "timeoutBehavior": "reject"
+      }
+    },
+    {
+      "id": "agent1",
+      "type": "agent",
+      "label": "Support agent",
+      "config": {
+        "agentRef": "local:support-agent",
+        "agentType": "support",
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "systemPrompt": "You are a friendly support agent. Answer using the knowledge base and say so when you do not know.",
+        "prompt": "Resolve this escalated ticket.\n\nTicket: {{input1.ticket}}\n\nKnowledge base context: {{retrieval1.results}}",
+        "tools": ["search_kb"],
+        "maxSteps": 8
+      }
+    },
+    {
+      "id": "output_escalated",
+      "type": "output",
+      "config": {
+        "value": "Escalated to a human agent. Response: {{agent1.text}}"
+      }
+    },
+    {
+      "id": "output_autoresolve",
+      "type": "output",
+      "config": {
+        "value": "Ticket auto-resolved without escalation."
+      }
+    },
+    {
+      "id": "http1",
+      "type": "http",
+      "label": "Fetch orders",
+      "config": {
+        "method": "GET",
+        "url": "https://api.example.com/customers/{{input1.customer_id}}/orders",
+        "headers": { "Accept": "application/json" },
+        "body": "",
+        "auth": { "type": "none" }
+      }
+    },
+    {
+      "id": "transform1",
+      "type": "transform",
+      "label": "Shape order list",
+      "config": {
+        "mode": "fields",
+        "fields": [{ "name": "items", "value": "{{http1.body}}", "parseJson": true }]
+      }
+    },
+    {
+      "id": "map1",
+      "type": "map",
+      "label": "For each order",
+      "config": {
+        "items": "{{transform1.items}}",
+        "concurrency": "sequential"
+      }
+    },
+    {
+      "id": "tool1",
+      "type": "tool",
+      "label": "Search KB for order",
+      "config": {
+        "tool": "search_kb",
+        "arguments": { "query": "{{map1.item}}" }
+      }
+    },
+    {
+      "id": "llm1",
+      "type": "llm",
+      "label": "Summarize order",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "prompt": "Summarize this order and the related knowledge-base match (item {{map1.index}}):\n\nOrder: {{map1.item}}\nKB match: {{tool1.result}}",
+        "temperature": 0.3,
+        "maxTokens": 200
+      }
+    },
+    {
+      "id": "output_normal",
+      "type": "output",
+      "config": {
+        "value": "All orders processed."
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": { "node": "input1" }, "target": { "node": "retrieval1" } },
+    { "id": "e2", "source": { "node": "retrieval1" }, "target": { "node": "jev1" } },
+    { "id": "e3", "source": { "node": "jev1" }, "target": { "node": "condition1" } },
+    {
+      "id": "e4",
+      "source": { "node": "condition1", "port": "urgent" },
+      "target": { "node": "approval1" },
+      "label": "urgent"
+    },
+    {
+      "id": "e5",
+      "source": { "node": "condition1", "port": "normal" },
+      "target": { "node": "http1" },
+      "label": "normal"
+    },
+    {
+      "id": "e6",
+      "source": { "node": "approval1", "port": "approved" },
+      "target": { "node": "agent1" },
+      "label": "approved"
+    },
+    {
+      "id": "e7",
+      "source": { "node": "approval1", "port": "rejected" },
+      "target": { "node": "output_autoresolve" },
+      "label": "rejected"
+    },
+    { "id": "e8", "source": { "node": "agent1" }, "target": { "node": "output_escalated" } },
+    { "id": "e9", "source": { "node": "http1" }, "target": { "node": "transform1" } },
+    { "id": "e10", "source": { "node": "transform1" }, "target": { "node": "map1" } },
+    {
+      "id": "e11",
+      "source": { "node": "map1", "port": "item" },
+      "target": { "node": "tool1" },
+      "label": "item"
+    },
+    { "id": "e12", "source": { "node": "tool1" }, "target": { "node": "llm1" } },
+    {
+      "id": "e13",
+      "source": { "node": "llm1" },
+      "target": { "node": "map1", "port": "next" },
+      "label": "next"
+    },
+    {
+      "id": "e14",
+      "source": { "node": "map1", "port": "done" },
+      "target": { "node": "output_normal" },
+      "label": "done"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "group_triage",
+      "kind": "group",
+      "title": "Triage",
+      "color": "blue",
+      "members": ["retrieval1", "jev1", "condition1"]
+    },
+    {
+      "id": "group_escalation",
+      "kind": "group",
+      "title": "Escalation path",
+      "color": "pink",
+      "members": ["approval1", "agent1"]
+    },
+    {
+      "id": "group_bulk",
+      "kind": "group",
+      "title": "Bulk processing loop",
+      "color": "green",
+      "members": ["http1", "transform1", "map1", "tool1", "llm1"]
+    },
+    {
+      "id": "note1",
+      "kind": "note",
+      "text": "Every built-in node type appears once: input, retrieval, jev, condition, approval, agent, http, transform, map, tool, llm and output.",
+      "color": "yellow"
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": { "x": 0, "y": 220 },
+      "retrieval1": { "x": 260, "y": 220 },
+      "jev1": { "x": 520, "y": 220 },
+      "condition1": { "x": 800, "y": 220 },
+      "approval1": { "x": 1080, "y": 40 },
+      "agent1": { "x": 1360, "y": 40 },
+      "output_escalated": { "x": 1640, "y": 40 },
+      "output_autoresolve": { "x": 1360, "y": 220 },
+      "http1": { "x": 1080, "y": 420 },
+      "transform1": { "x": 1360, "y": 420 },
+      "map1": { "x": 1640, "y": 420 },
+      "tool1": { "x": 1920, "y": 340 },
+      "llm1": { "x": 2180, "y": 340 },
+      "output_normal": { "x": 1920, "y": 500 },
+      "group_triage": { "x": 236, "y": 180 },
+      "group_escalation": { "x": 1056, "y": 0 },
+      "group_bulk": { "x": 1056, "y": 300 },
+      "note1": { "x": 0, "y": 420 }
+    },
+    "sizes": {
+      "group_triage": { "w": 660, "h": 140 },
+      "group_escalation": { "w": 660, "h": 140 },
+      "group_bulk": { "w": 1200, "h": 200 },
+      "note1": { "w": 300, "h": 120 }
+    }
+  }
+}

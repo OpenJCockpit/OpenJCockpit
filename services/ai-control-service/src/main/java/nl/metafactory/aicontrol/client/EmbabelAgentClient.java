@@ -3,6 +3,7 @@ package nl.metafactory.aicontrol.client;
 import nl.metafactory.common.policy.PolicyDecisionAuditEntry;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -12,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Component
@@ -206,6 +208,30 @@ public class EmbabelAgentClient {
         }
     }
 
+    /** The workflow's graph document; empty when the workflow does not exist or has no graph yet. */
+    public Optional<Map<String, Object>> getWorkflowGraph(String id) {
+        try {
+            return Optional.ofNullable(webClient.get().uri("/api/workflows/{id}/graph", id).retrieve()
+                    .bodyToMono(GRAPH_TYPE).block());
+        } catch (WebClientResponseException.NotFound e) {
+            return Optional.empty();
+        }
+    }
+
+    public Map<String, Object> putWorkflowGraph(String id, Map<String, Object> graph) {
+        try {
+            return webClient.put().uri("/api/workflows/{id}/graph", id).bodyValue(graph).retrieve()
+                    .bodyToMono(GRAPH_TYPE).block();
+        } catch (WebClientResponseException.BadRequest e) {
+            throw badRequest(e);
+        } catch (WebClientResponseException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Workflow not found: " + id);
+        }
+    }
+
+    private static final ParameterizedTypeReference<Map<String, Object>> GRAPH_TYPE =
+            new ParameterizedTypeReference<>() { };
+
     // Validation errors from the embabel service (e.g. a workflow without both a group and a project)
     // must reach the dashboard as a 400 with the original message, not as a 500.
     private ResponseStatusException badRequest(WebClientResponseException.BadRequest e) {
@@ -248,6 +274,11 @@ public class EmbabelAgentClient {
     public WorkflowExportBundleDto exportWorkflows() {
         return webClient.get().uri("/api/workflows/export").retrieve()
                 .bodyToMono(WorkflowExportBundleDto.class).block();
+    }
+
+    public List<WorkflowGraphConversionReportDto> convertWorkflowsToGraph(boolean dryRun) {
+        return webClient.post().uri(b -> b.path("/api/workflows/convert-to-graph").queryParam("dryRun", dryRun).build())
+                .retrieve().bodyToMono(new ParameterizedTypeReference<List<WorkflowGraphConversionReportDto>>() { }).block();
     }
 
     public WorkflowImportResultDto importWorkflows(WorkflowExportBundleDto bundle) {

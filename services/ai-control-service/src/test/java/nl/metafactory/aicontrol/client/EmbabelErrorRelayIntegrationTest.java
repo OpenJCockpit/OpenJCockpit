@@ -131,8 +131,8 @@ class EmbabelErrorRelayIntegrationTest {
 
     private WorkflowDefinitionDto workflow(String id) {
         return new WorkflowDefinitionDto(id, "Onboarding", "Noordzee Logistics", null, "desc",
-                List.of("requirement"), List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
-                null, null);
+                List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
+                null, null, null);
     }
 
     @Test

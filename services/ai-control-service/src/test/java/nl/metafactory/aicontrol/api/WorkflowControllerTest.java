@@ -2,13 +2,14 @@ package nl.metafactory.aicontrol.api;
 
 import nl.metafactory.common.test.UnsecuredWebMvcTest;
 import tools.jackson.databind.json.JsonMapper;
-import nl.metafactory.aicontrol.client.ApprovalGateConfigDto;
 import nl.metafactory.aicontrol.client.EmbabelAgentClient;
 import nl.metafactory.common.policy.PolicyDecisionAuditEntry;
 import nl.metafactory.aicontrol.client.WorkflowDefinitionDto;
 import nl.metafactory.aicontrol.client.WorkflowExportBundleDto;
 import nl.metafactory.aicontrol.client.WorkflowGroupDto;
 import nl.metafactory.aicontrol.client.WorkflowImportResultDto;
+import nl.metafactory.aicontrol.client.WorkflowOrbDto;
+import nl.metafactory.aicontrol.client.WorkflowOrbMode;
 import nl.metafactory.aicontrol.client.WorkflowStartInputDto;
 import nl.metafactory.aicontrol.client.WorkflowStartResponseDto;
 import nl.metafactory.aicontrol.projectaccess.app.ProjectAccessPolicy;
@@ -28,6 +29,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -54,8 +56,8 @@ class WorkflowControllerTest {
 
     private WorkflowDefinitionDto workflow(String id) {
         return new WorkflowDefinitionDto(id, "Onboarding", "Noordzee Logistics", null, "desc",
-                List.of("requirement"), List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
-                null, null);
+                List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
+                null, null, null);
     }
 
     @Test
@@ -100,12 +102,52 @@ class WorkflowControllerTest {
     }
 
     @Test
+    void convertToGraphDefaultsToDryRun() throws Exception {
+        when(client.convertWorkflowsToGraph(true)).thenReturn(List.of(new nl.metafactory.aicontrol.client.WorkflowGraphConversionReportDto(
+                "wf-1", "CONVERTED", nl.metafactory.aicontrol.client.WorkflowGraphStatus.CONVERTED, List.of())));
+
+        mockMvc.perform(post("/api/workflows/convert-to-graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].workflowId").value("wf-1"));
+        mockMvc.perform(post("/api/workflows/convert-to-graph?dryRun=false")).andExpect(status().isOk());
+
+        verify(client).convertWorkflowsToGraph(true);
+        verify(client).convertWorkflowsToGraph(false);
+    }
+
+    @Test
     void getReturnsWorkflow() throws Exception {
         when(client.getWorkflow("wf-1")).thenReturn(Optional.of(workflow("wf-1")));
 
         mockMvc.perform(get("/api/workflows/wf-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Onboarding"));
+    }
+
+    @Test
+    void getGraphRelaysTheDocument() throws Exception {
+        when(client.getWorkflowGraph("wf-1")).thenReturn(Optional.of(java.util.Map.of("schemaVersion", 2)));
+
+        mockMvc.perform(get("/api/workflows/wf-1/graph"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
+    }
+
+    @Test
+    void getGraphReturns404WhenMissing() throws Exception {
+        when(client.getWorkflowGraph("missing")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/workflows/missing/graph")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void putGraphRelaysTheDocument() throws Exception {
+        when(client.putWorkflowGraph(eq("wf-1"), any())).thenReturn(java.util.Map.of("schemaVersion", 2));
+
+        mockMvc.perform(put("/api/workflows/wf-1/graph").contentType("application/json")
+                        .content("{\"schemaVersion\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.schemaVersion").value(2));
     }
 
     @Test
@@ -278,68 +320,48 @@ class WorkflowControllerTest {
                 .andExpect(jsonPath("$[0].id").value("d-1"));
     }
 
-    // ── F1 (workflow-approval-gate architecture §3.1) ───────────────────────────
-    // WorkflowDefinitionDto is hand-written and relayed verbatim by this controller; if
-    // approvalGate were ever dropped from that record, a gate configured in the dashboard would be
-    // silently discarded here with a 200 response and no log line. These are the only tests that
-    // would catch that regression — the antrun schema-mapping guard does not (it only catches a
-    // missing mapping *pair*, never a missing *field* on an already-mapped hand-written record).
+    // WorkflowDefinitionDto is hand-written and relayed verbatim by this controller; if workflowOrbs were
+    // ever dropped from that record, an orb configured in the dashboard would be silently discarded here
+    // with a 200 response and no log line.
 
-    private WorkflowDefinitionDto workflowWithGate(String id, ApprovalGateConfigDto gate) {
+    private WorkflowDefinitionDto workflowWithOrb(String id, WorkflowOrbDto orb) {
         return new WorkflowDefinitionDto(id, "Onboarding", "Noordzee Logistics", null, "desc",
-                List.of("requirement", "realisation"), List.of(), List.of(), List.of(), null, null,
-                false, null, "ACTIVE", null, null, gate, null);
+                List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
+                List.of(orb), null, null);
     }
 
     @Test
-    void createRelaysApprovalGateToTheClient() throws Exception {
-        var gate = new ApprovalGateConfigDto(true, "realisation");
-        var withGate = workflowWithGate("wf-1", gate);
-        when(client.createWorkflow(any())).thenReturn(withGate);
+    void createRelaysWorkflowOrbsToTheClient() throws Exception {
+        var orb = new WorkflowOrbDto("wf-orb", WorkflowOrbMode.SEQUENTIAL, "agent_1");
+        var withOrb = workflowWithOrb("wf-1", orb);
+        when(client.createWorkflow(any())).thenReturn(withOrb);
 
         mockMvc.perform(post("/api/workflows")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(withGate)))
+                        .content(objectMapper.writeValueAsString(withOrb)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.approvalGate.enabled").value(true))
-                .andExpect(jsonPath("$.approvalGate.placementStage").value("realisation"));
+                .andExpect(jsonPath("$.workflowOrbs[0].workflowId").value("wf-orb"))
+                .andExpect(jsonPath("$.workflowOrbs[0].placementNodeId").value("agent_1"));
 
         var captor = ArgumentCaptor.forClass(WorkflowDefinitionDto.class);
         verify(client).createWorkflow(captor.capture());
-        assertThat(captor.getValue().approvalGate()).isEqualTo(gate);
+        assertThat(captor.getValue().workflowOrbs()).containsExactly(orb);
     }
 
     @Test
-    void updateRelaysApprovalGateToTheClientInBothDirections() throws Exception {
-        var gate = new ApprovalGateConfigDto(true, "impact");
-        var withGate = workflowWithGate("wf-1", gate);
-        when(client.updateWorkflow(any(), any())).thenReturn(withGate);
+    void updateRelaysWorkflowOrbsToTheClientInBothDirections() throws Exception {
+        var orb = new WorkflowOrbDto("wf-orb", WorkflowOrbMode.PARALLEL, null);
+        var withOrb = workflowWithOrb("wf-1", orb);
+        when(client.updateWorkflow(any(), any())).thenReturn(withOrb);
 
         mockMvc.perform(put("/api/workflows/wf-1")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(withGate)))
+                        .content(objectMapper.writeValueAsString(withOrb)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.approvalGate.enabled").value(true))
-                .andExpect(jsonPath("$.approvalGate.placementStage").value("impact"));
+                .andExpect(jsonPath("$.workflowOrbs[0].mode").value("PARALLEL"));
 
         var captor = ArgumentCaptor.forClass(WorkflowDefinitionDto.class);
         verify(client).updateWorkflow(org.mockito.ArgumentMatchers.eq("wf-1"), captor.capture());
-        assertThat(captor.getValue().approvalGate()).isEqualTo(gate);
-    }
-
-    @Test
-    void createWithoutApprovalGateRelaysNullRatherThanDroppingTheField() throws Exception {
-        var withoutGate = workflowWithGate("wf-2", null);
-        when(client.createWorkflow(any())).thenReturn(withoutGate);
-
-        mockMvc.perform(post("/api/workflows")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(withoutGate)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.approvalGate").doesNotExist());
-
-        var captor = ArgumentCaptor.forClass(WorkflowDefinitionDto.class);
-        verify(client).createWorkflow(captor.capture());
-        assertThat(captor.getValue().approvalGate()).isNull();
+        assertThat(captor.getValue().workflowOrbs()).containsExactly(orb);
     }
 }

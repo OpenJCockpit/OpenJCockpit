@@ -1,8 +1,9 @@
 # Agents and workflows
 
-A **workflow** is the unit of orchestration in OpenJCockpit: an ordered chain of catalogue agents,
-plus optional approval gates and workflow orbs, which you design and start from the AI
-Orchestration Dashboard (**Workflow Design & Execution**). The workflow is the only execution
+A **workflow** is the unit of orchestration in OpenJCockpit: a graph of catalogue agents, plus optional
+approval gates and workflow orbs, which you design and start from the AI Orchestration Dashboard
+(**Workflow Design & Execution**). The runner currently executes graphs that form a single chain
+(start, agents in order, end). The workflow is the only execution
 engine: every run starts through a workflow, either from the dashboard
 (`POST /api/workflows/{id}/start`), from the [spec queue](spec-queue.md), or from a git-workspace job
 that starts a workflow.
@@ -24,9 +25,13 @@ flowchart LR
 
 - **Agent references.** A workflow refers only to agents in the central
   [agent catalogue](../integrations/a2a-agents.md): `local:<agent-id>` (repository folder `/agents`)
-  or `a2a:<provider>:<agent>` (for example `a2a:litellm:qa-engineer`). In the API/YAML DTO the
-  field is still called `agentIds`. The link table `workflow_agent_refs` (`workflow_id`, `position`,
-  `source`, `provider`, `agent_id`) is the single source of truth.
+  or `a2a:<provider>:<agent>` (for example `a2a:litellm:qa-engineer`). The workflow's **graph** is the
+  only stored topology. The API still returns `agentIds` (and `approvalGate`) as a **read-only
+  projection** of the graph's agent nodes in execution order; they are ignored on write. Change the
+  topology with `PUT /api/workflows/{id}/graph` (or in **Design → Graph**).
+  `graphStatus` is `CONVERTED`, or `NEEDS_ATTENTION` when converting an older workflow produced
+  warnings that a person should review. Older workflows are converted to a graph the first time they
+  are read; see [Upgrading from the linear workflow model](#upgrading-from-the-linear-workflow-model).
 - **Sequential execution with context.** Agents run in order. Each agent receives the workflow input
   plus the outputs of the previous agents, within a budget of
   `openjcockpit.agent-workflows.max-message-chars` (default 30 000 characters; the oldest outputs are
@@ -47,11 +52,11 @@ flowchart LR
 
 | Situation | Result |
 | --- | --- |
-| Create/update/import a workflow with no linked agent | HTTP 400: `At least one agent must be linked to workflow '<id>'.` |
-| The same agent linked twice | HTTP 400: `An agent can be linked only once per workflow ('<id>').` |
+| Save a graph that is empty or invalid (`PUT /api/workflows/{id}/graph`) | HTTP 400 with the validation message |
+| Create/update/import a legacy workflow that lists the same agent twice in `agentIds` | HTTP 400: `An agent can be linked only once per workflow ('<id>').` |
 | A workflow without a group and without a project | HTTP 400 (see [project assignment](#project-assignment-and-visibility)) |
 | An approval gate anchored to an agent that is not in the workflow | HTTP 400: `Approval gate placement stage '<stage>' is not among this workflow's selected agents: [...]` |
-| Start a workflow with no agents linked | `BLOCKED`: `Workflow '<id>' has no agents linked; link agents from Workflow design → Agents in Design → Workflows.` |
+| Start a workflow with no agents linked | `BLOCKED`: `Workflow '<id>' has no agents; add an agent in Design → Graph and save the graph.` |
 | Start a workflow where every agent is denied by policy | `BLOCKED`: `All agents of workflow '<id>' were denied by policy; nothing to run.` |
 | Start with an invalid, expired or foreign git-workspace ticket | `BLOCKED`: `The git workspace ticket is invalid, expired or not issued for this workflow and user` |
 
@@ -136,8 +141,10 @@ onboarding, compliance, or reporting).
   filter the workflow table by group via the group filter in the toolbar.
 - Deleting a group unlinks the associated workflows; the workflows themselves
   continue to exist.
-- The workflow editor picks agents per catalogue section (Local / LiteLLM) and shows the execution
-  order with ↑/↓; the gate and orb drop-downs list the linked agents in that order.
+- The **Graph** tab is the workflow editor: drag agents from the catalogue palette onto the canvas,
+  connect them from start to end, and place an approval node where a human decision is needed. Save
+  writes the graph; the workflow form no longer has an agent selector or approval gate drop-down.
+  A workflow without an agent node cannot be started.
 
 ### Project assignment and visibility
 
@@ -177,6 +184,22 @@ POST   /api/workflows/import           # imports a previously exported bundle
 Workflow definitions are stored as YAML files in the `workflow-definitions` volume
 (`WORKFLOW_DEFINITIONS_PATH`); agent references are stored in PostgreSQL. Pre-catalogue workflow YAML
 that still contains old stage ids loads without agents and must be re-linked in the designer.
+
+## Upgrading from the linear workflow model
+
+Earlier versions stored a workflow's agent order in the database table `workflow_agent_refs`.
+Migration `V8__retire_workflow_agent_refs.sql` **renames** that table to
+`workflow_agent_refs_legacy`; it does not drop it. A workflow definition file that has no graph is
+converted lazily when it is read, taking its agent order from the legacy table, so the order survives
+the upgrade. The legacy table is kept for one release as the rollback source and may be dropped later.
+
+Before upgrading from a version that predates the graph:
+
+- Take a backup first. On a VM the deploy script does this (`deploy/scripts/backup.sh`, see the
+  [production runbook](../operations/production-runbook.md)); on Kubernetes snapshot the database and the
+  `workflow-definitions` PVC yourself.
+- Rolling back to an older build means restoring that backup: the older build reads `workflow_agent_refs`,
+  which V8 renamed.
 
 ## Workflow chaining (workflow orbs)
 

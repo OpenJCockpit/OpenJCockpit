@@ -87,8 +87,8 @@ class SpecQueueEndpointsTest {
     }
 
     private static WorkflowDefinitionDto workflow(String id, String project, boolean prompt) {
-        return new WorkflowDefinitionDto(id, "Workflow " + id, project, null, null, List.of(), List.of(), List.of(),
-                List.of(), null, null, prompt, null, null, null, null, null, null);
+        return new WorkflowDefinitionDto(id, "Workflow " + id, project, null, null, List.of(), List.of(),
+                List.of(), null, null, prompt, null, null, null, null, null, null, null);
     }
 
     private static SpecFile specFile(String name, String content) {

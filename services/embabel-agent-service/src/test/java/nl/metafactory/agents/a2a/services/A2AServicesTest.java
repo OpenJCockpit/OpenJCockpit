@@ -2,7 +2,6 @@ package nl.metafactory.agents.a2a.services;
 
 import nl.metafactory.agents.a2a.client.A2AProviderClients;
 import nl.metafactory.agents.a2a.client.A2AProvidersProperties;
-import nl.metafactory.agents.workflow.agents.JdbcWorkflowAgentLinks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +28,7 @@ class A2AServicesTest {
     static final String GATEWAY = "http://127.0.0.1:1";
 
     @Autowired JdbcClient jdbc;
+    final java.util.Map<String, List<String>> usedBy = new java.util.HashMap<>();
 
     A2AServiceStore store;
     A2AProvidersProperties configured;
@@ -50,7 +50,7 @@ class A2AServicesTest {
     }
 
     A2AServices services(A2AServiceSecrets secrets) {
-        return new A2AServices(store, secrets, clients, configured);
+        return new A2AServices(store, id -> usedBy.getOrDefault(id, List.of()), secrets, clients, configured);
     }
 
     static A2AServiceRequest request(String id, String apiKey) {
@@ -163,14 +163,14 @@ class A2AServicesTest {
     @Test
     void aServiceUsedByAWorkflowCannotBeDeleted() {
         services.create(request("acme", "sk"), "u");
-        new JdbcWorkflowAgentLinks(jdbc).replace("wf-1", List.of("a2a:acme:reviewer"));
+        usedBy.put("acme", List.of("wf-1"));
 
         assertThatThrownBy(() -> services.delete("acme"))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT))
                 .hasMessageContaining("wf-1");
         assertThat(clients.find("acme")).isPresent();
 
-        new JdbcWorkflowAgentLinks(jdbc).delete("wf-1");
+        usedBy.clear();
         services.delete("acme");
         assertThat(store.find("acme")).isEmpty();
         assertThat(clients.find("acme")).isEmpty();
@@ -206,7 +206,7 @@ class A2AServicesTest {
     void storedServicesAreRegisteredAtStartup() {
         services.create(request("acme", "sk"), "u");
         var restartedClients = new A2AProviderClients(configured);
-        new A2AServices(store, new A2AServiceSecrets(SECRET, SALT), restartedClients, configured).load();
+        new A2AServices(store, id -> List.of(), new A2AServiceSecrets(SECRET, SALT), restartedClients, configured).load();
         assertThat(restartedClients.find("acme")).get().satisfies(c -> assertThat(c.configured()).isTrue());
     }
 
@@ -255,7 +255,7 @@ class A2AServicesTest {
         var failing = org.mockito.Mockito.mock(A2AServiceStore.class);
         org.mockito.Mockito.when(failing.list()).thenThrow(new IllegalStateException("database down"));
 
-        new A2AServices(failing, new A2AServiceSecrets(SECRET, SALT), clients, configured).load();
+        new A2AServices(failing, id -> List.of(), new A2AServiceSecrets(SECRET, SALT), clients, configured).load();
 
         assertThat(clients.find("litellm")).isPresent();
     }

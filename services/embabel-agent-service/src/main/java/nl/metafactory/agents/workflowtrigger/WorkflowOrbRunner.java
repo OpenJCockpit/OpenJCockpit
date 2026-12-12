@@ -73,7 +73,17 @@ public class WorkflowOrbRunner {
         for (int index = 0; index < orbs.size(); index++) {
             WorkflowOrb orb = orbs.get(index);
             String orbKey = "orb:" + index;
-            String placementStage = blankToNull(orb.placementStage());
+            // Graph runs anchor orbs to a node id; an orb that could not be anchored to a single node (its agent is
+            // on several nodes) is skipped, once, with an event. Chain runs anchor to the agent reference as before.
+            boolean graphRun = state.graph() != null;
+            String placementStage = graphRun ? blankToNull(orb.placementNodeId()) : blankToNull(orb.placementStage());
+            if (graphRun && placementStage == null && blankToNull(orb.placementStage()) != null && !state.orbDone(orbKey)) {
+                agentRunStore.recordEvent(parentRunId, ORB_AGENT_ID, "Workflow orb '" + orb.workflowId()
+                        + "' skipped - its anchor agent '" + orb.placementStage() + "' is on more than one graph node",
+                        "SKIPPED", "");
+                state.markOrbCompleted(orbKey);
+                continue;
+            }
             if (!Objects.equals(placementStage, stageId) || state.orbDone(orbKey)) {
                 continue;
             }

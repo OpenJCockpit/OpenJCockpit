@@ -210,7 +210,6 @@ WorkflowDefinitionDto:
     - name
     - projectName
     - description
-    - agentIds
     - subagentNames
     - skillNames
     - mcpTools
@@ -226,19 +225,6 @@ WorkflowDefinitionDto:
       type: string
     description:
       type: string
-    agentIds:
-      type: array
-      minItems: 1
-      description: >-
-        The agents this workflow runs, in execution order, as references to the central
-        agent catalog (Workflow design -> Agents): `local:<agent-id>` for the repository
-        /agents folder or `a2a:<provider>:<agent-name>` for an A2A provider agent (e.g.
-        `a2a:litellm:qa-engineer`). Stored in the workflow_agent_refs linking table. Each
-        agent receives the workflow input plus the previous agents' outputs. At least one
-        agent is required; each may appear only once. Built-in pipeline stage ids are no
-        longer accepted.
-      items:
-        type: string
     subagentNames:
       type: array
       items:
@@ -259,8 +245,6 @@ WorkflowDefinitionDto:
       type: boolean
     promptInstructions:
       type: string
-    approvalGate:
-      $ref: '#/ApprovalGateConfigDto'
     workflowOrbs:
       type: array
       items:
@@ -272,23 +256,44 @@ WorkflowDefinitionDto:
     lastExecutionAt:
       type: string
       format: date-time
+    graphStatus:
+      $ref: '#/WorkflowGraphStatus'
+    graph:
+      $ref: '#/WorkflowGraphDto'
 
-# ---------------------------------------------------------------------------
-# workflow-approval-gate delivery, batch B2. See approval-gate.yaml for the
-# gate's runtime context/decision/audit schemas; this one is the workflow
-# definition's persisted configuration, hence it lives beside WorkflowDefinitionDto.
-# ---------------------------------------------------------------------------
+WorkflowGraphStatus:
+  type: string
+  description: >-
+    Whether the workflow's linear fields were converted into a graph. NEEDS_ATTENTION keeps the
+    legacy fields and means the conversion produced warnings that need a person to look at.
+  enum: [CONVERTED, NEEDS_ATTENTION]
 
-ApprovalGateConfigDto:
+WorkflowGraphConversionReportDto:
   type: object
   required:
-    - enabled
-    - placementStage
+    - workflowId
+    - outcome
   properties:
-    enabled:
-      type: boolean
-    placementStage:
+    workflowId:
       type: string
+    outcome:
+      type: string
+      enum: [CONVERTED, ALREADY_CONVERTED]
+    graphStatus:
+      $ref: '#/WorkflowGraphStatus'
+    warnings:
+      type: array
+      items:
+        type: string
+
+WorkflowGraphDto:
+  type: object
+  additionalProperties: true
+  description: >-
+    The workflow as a node-and-edge document, in the workflow designer's JSON format
+    (libs/workflow-designer-core, workflow.schema.json). Opaque to this API: the shape is defined and
+    validated by that schema. Absent from list and single-workflow responses (use
+    GET /api/workflows/{id}/graph); present in export and import bundles.
 
 WorkflowOrbMode:
   type: string
@@ -302,12 +307,13 @@ WorkflowOrbDto:
       type: string
     mode:
       $ref: '#/WorkflowOrbMode'
-    placementStage:
+    placementNodeId:
       type: string
+      nullable: true
       description: >-
-        Same shape and semantics as ApprovalGateConfigDto.placementStage: one of this
-        workflow's own agentIds (an agent reference), after whose completion the orb runs. Absent or blank
-        means the orb runs first, before any of this workflow's agent stages (BR-4).
+        The id of the agent node after whose first execution the orb runs. Absent or null means the orb runs
+        first, before any agent node. An orb anchored to a node that no longer exists is flagged and skipped
+        at run time.
 
 WorkflowGroupDto:
   type: object

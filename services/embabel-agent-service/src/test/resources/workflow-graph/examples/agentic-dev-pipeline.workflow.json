@@ -1,0 +1,815 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_agentic_dev",
+  "name": "Agentic development pipeline",
+  "description": "An issue is triaged, planned, implemented task by task, verified by CI, reviewed by an AI and released by risk: low-risk changes open a PR automatically, high-risk ones wait for a maintainer.",
+  "settings": {
+    "maxIterations": 25
+  },
+  "variables": [
+    {
+      "name": "repo",
+      "type": "string",
+      "default": "acme/web-app"
+    },
+    {
+      "name": "base_branch",
+      "type": "string",
+      "default": "main"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "issue",
+      "type": "input",
+      "label": "Issue",
+      "config": {
+        "fields": [
+          {
+            "name": "title",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "description",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "issue_number",
+            "type": "number",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "triage",
+      "type": "jev",
+      "label": "Triage issue",
+      "config": {
+        "model": "jev-latest",
+        "state": "{{issue.title}}\n\n{{issue.description}}",
+        "questions": [
+          {
+            "id": "kind",
+            "type": "choice",
+            "instructions": "What kind of change is this issue asking for?",
+            "criteria": {
+              "options": [
+                {
+                  "id": "bug",
+                  "label": "Bug fix"
+                },
+                {
+                  "id": "feature",
+                  "label": "New feature"
+                },
+                {
+                  "id": "chore",
+                  "label": "Chore or refactor"
+                }
+              ]
+            }
+          },
+          {
+            "id": "risk",
+            "type": "noul",
+            "instructions": "How risky is this change to production, from 0 (trivial) to 1 (dangerous)? Consider auth, payments, data migrations and public APIs."
+          }
+        ]
+      }
+    },
+    {
+      "id": "repro",
+      "type": "llm",
+      "label": "Draft repro steps",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "systemPrompt": "You are a QA engineer. Write minimal numbered steps to reproduce the bug and the expected vs actual behavior.",
+        "prompt": "Issue: {{issue.title}}\n\n{{issue.description}}",
+        "temperature": 0.2,
+        "maxTokens": 400
+      }
+    },
+    {
+      "id": "criteria",
+      "type": "llm",
+      "label": "Draft acceptance criteria",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "systemPrompt": "You are a product engineer. Write concise, testable acceptance criteria for the feature.",
+        "prompt": "Issue: {{issue.title}}\n\n{{issue.description}}",
+        "temperature": 0.2,
+        "maxTokens": 400
+      }
+    },
+    {
+      "id": "dedupe",
+      "type": "tool",
+      "label": "Find similar past work",
+      "config": {
+        "tool": "search_kb",
+        "arguments": {
+          "query": "{{issue.title}}"
+        }
+      }
+    },
+    {
+      "id": "context",
+      "type": "retrieval",
+      "label": "Find conventions",
+      "config": {
+        "source": "knowledge_base",
+        "query": "{{issue.title}} {{issue.description}}",
+        "topK": 6,
+        "minScore": 0.4
+      }
+    },
+    {
+      "id": "planner",
+      "type": "agent",
+      "label": "Planner",
+      "config": {
+        "agentRef": "local:planner",
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "systemPrompt": "You are a staff engineer. Break the issue into small, independently implementable tasks. Reply with ONLY a JSON array of task strings, ordered by dependency. Each task names the files to touch and the tests to add.",
+        "prompt": "Repository: {{$vars.repo}}\nChange type: {{triage.kind.choice}}\n\nIssue #{{issue.issue_number}}: {{issue.title}}\n\n{{issue.description}}\n\nProject conventions:\n{{context.results}}\n\nRepro steps (bugs only): {{repro.text}}\n\nAcceptance criteria (features only): {{criteria.text}}\n\nPossibly related prior work:\n{{dedupe.result}}",
+        "tools": ["search_kb"],
+        "maxSteps": 10
+      }
+    },
+    {
+      "id": "plan",
+      "type": "transform",
+      "label": "Parse task list",
+      "config": {
+        "mode": "fields",
+        "fields": [
+          {
+            "name": "tasks",
+            "value": "{{planner.text}}",
+            "parseJson": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tasks",
+      "type": "map",
+      "label": "For each task",
+      "config": {
+        "items": "{{plan.tasks}}",
+        "concurrency": "sequential"
+      }
+    },
+    {
+      "id": "implementer",
+      "type": "agent",
+      "label": "Implementer",
+      "config": {
+        "agentRef": "local:implementer",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "systemPrompt": "You are a careful software engineer. Implement exactly one task with the smallest change that works, include tests, and keep the diff focused. Reply with a unified diff.",
+        "prompt": "Task {{tasks.index}}: {{tasks.item}}\n\nFull plan for context:\n{{planner.text}}",
+        "tools": ["search_kb"],
+        "maxSteps": 20
+      }
+    },
+    {
+      "id": "ci",
+      "type": "http",
+      "label": "Run CI",
+      "config": {
+        "method": "POST",
+        "url": "https://ci.example.com/repos/{{$vars.repo}}/runs",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"base\": \"{{$vars.base_branch}}\", \"patch\": {{implementer.text}}, \"fixes\": {{fixer.text}}}",
+        "auth": {
+          "type": "bearer",
+          "tokenRef": "CI_TOKEN"
+        },
+        "timeoutMs": 600000
+      }
+    },
+    {
+      "id": "ci_gate",
+      "type": "condition",
+      "label": "CI green?",
+      "config": {
+        "branches": [
+          {
+            "id": "green",
+            "when": "{{ci.status}} == 200"
+          },
+          {
+            "id": "red",
+            "else": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixer",
+      "type": "agent",
+      "label": "Fixer",
+      "config": {
+        "agentRef": "local:fixer",
+        "provider": "anthropic",
+        "model": "claude-sonnet-5",
+        "systemPrompt": "You are a debugging specialist. Fix exactly what CI or the reviewer reports, nothing else. Reply with a unified diff on top of the existing patch.",
+        "prompt": "Plan:\n{{planner.text}}\n\nCI output (empty if CI has not failed):\n{{ci.body}}\n\nReviewer feedback (empty if none yet):\n{{review.feedback}}",
+        "tools": ["search_kb"],
+        "maxSteps": 15
+      }
+    },
+    {
+      "id": "review",
+      "type": "llm",
+      "label": "AI reviewer",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-opus-5-5",
+        "systemPrompt": "You are a strict code reviewer. Check correctness, test coverage, security and fit with the plan. Only block on real problems.",
+        "prompt": "Plan:\n{{planner.text}}\n\nPatch:\n{{implementer.text}}\n\nFixes:\n{{fixer.text}}\n\nCI output:\n{{ci.body}}",
+        "temperature": 0,
+        "maxTokens": 800,
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "score": {
+              "type": "number"
+            },
+            "feedback": {
+              "type": "string"
+            }
+          },
+          "required": ["score", "feedback"]
+        }
+      }
+    },
+    {
+      "id": "review_gate",
+      "type": "condition",
+      "label": "Review passed?",
+      "config": {
+        "branches": [
+          {
+            "id": "pass",
+            "when": "{{review.score}} >= 8"
+          },
+          {
+            "id": "changes",
+            "else": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "risk_gate",
+      "type": "condition",
+      "label": "High risk?",
+      "config": {
+        "branches": [
+          {
+            "id": "high",
+            "when": "{{triage.risk.noul}} > 0.5"
+          },
+          {
+            "id": "low",
+            "else": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "human",
+      "type": "approval",
+      "label": "Maintainer sign-off",
+      "config": {
+        "prompt": "High-risk change ({{triage.risk.noul}}) for issue #{{issue.issue_number}}: {{issue.title}}. Reviewer score: {{review.score}}.\n\n{{review.feedback}}",
+        "assignedTo": "maintainers",
+        "timeoutMs": 86400000,
+        "timeoutBehavior": "reject"
+      }
+    },
+    {
+      "id": "pr_payload",
+      "type": "transform",
+      "label": "Build PR payload",
+      "config": {
+        "mode": "fields",
+        "fields": [
+          {
+            "name": "title",
+            "value": "[{{triage.kind.choice}}] {{issue.title}}"
+          },
+          {
+            "name": "body",
+            "value": "Closes #{{issue.issue_number}}\n\n## Plan\n{{planner.text}}\n\n## Review\n{{review.feedback}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "open_pr",
+      "type": "http",
+      "label": "Open pull request",
+      "config": {
+        "method": "POST",
+        "url": "https://api.example.com/repos/{{$vars.repo}}/pulls",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": "{\"title\": \"{{pr_payload.title}}\", \"base\": \"{{$vars.base_branch}}\", \"body\": \"{{pr_payload.body}}\"}",
+        "auth": {
+          "type": "bearer",
+          "tokenRef": "GIT_TOKEN"
+        },
+        "timeoutMs": 15000
+      }
+    },
+    {
+      "id": "shipped",
+      "type": "output",
+      "label": "PR opened",
+      "config": {
+        "value": "Pull request opened for issue #{{issue.issue_number}} (HTTP {{open_pr.status}})."
+      }
+    },
+    {
+      "id": "parked",
+      "type": "output",
+      "label": "Parked",
+      "config": {
+        "value": "Maintainer declined. Last reviewer feedback: {{review.feedback}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "issue"
+      },
+      "target": {
+        "node": "triage"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "dedupe"
+      },
+      "target": {
+        "node": "context"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "context"
+      },
+      "target": {
+        "node": "planner"
+      }
+    },
+    {
+      "id": "e4",
+      "source": {
+        "node": "planner"
+      },
+      "target": {
+        "node": "plan"
+      }
+    },
+    {
+      "id": "e5",
+      "source": {
+        "node": "plan"
+      },
+      "target": {
+        "node": "tasks"
+      }
+    },
+    {
+      "id": "e6",
+      "source": {
+        "node": "tasks",
+        "port": "item"
+      },
+      "target": {
+        "node": "implementer"
+      },
+      "label": "item"
+    },
+    {
+      "id": "e7",
+      "source": {
+        "node": "implementer"
+      },
+      "target": {
+        "node": "tasks",
+        "port": "next"
+      },
+      "label": "next"
+    },
+    {
+      "id": "e8",
+      "source": {
+        "node": "tasks",
+        "port": "done"
+      },
+      "target": {
+        "node": "ci"
+      },
+      "label": "done"
+    },
+    {
+      "id": "e9",
+      "source": {
+        "node": "ci"
+      },
+      "target": {
+        "node": "ci_gate"
+      }
+    },
+    {
+      "id": "e10",
+      "source": {
+        "node": "ci_gate",
+        "port": "green"
+      },
+      "target": {
+        "node": "review"
+      },
+      "label": "green"
+    },
+    {
+      "id": "e11",
+      "source": {
+        "node": "ci_gate",
+        "port": "red"
+      },
+      "target": {
+        "node": "fixer"
+      },
+      "label": "red"
+    },
+    {
+      "id": "e12",
+      "source": {
+        "node": "fixer"
+      },
+      "target": {
+        "node": "ci"
+      }
+    },
+    {
+      "id": "e13",
+      "source": {
+        "node": "review"
+      },
+      "target": {
+        "node": "review_gate"
+      }
+    },
+    {
+      "id": "e14",
+      "source": {
+        "node": "review_gate",
+        "port": "pass"
+      },
+      "target": {
+        "node": "risk_gate"
+      },
+      "label": "pass"
+    },
+    {
+      "id": "e15",
+      "source": {
+        "node": "review_gate",
+        "port": "changes"
+      },
+      "target": {
+        "node": "fixer"
+      },
+      "label": "address review"
+    },
+    {
+      "id": "e16",
+      "source": {
+        "node": "risk_gate",
+        "port": "high"
+      },
+      "target": {
+        "node": "human"
+      },
+      "label": "high"
+    },
+    {
+      "id": "e17",
+      "source": {
+        "node": "risk_gate",
+        "port": "low"
+      },
+      "target": {
+        "node": "pr_payload"
+      },
+      "label": "low"
+    },
+    {
+      "id": "e18",
+      "source": {
+        "node": "human",
+        "port": "approved"
+      },
+      "target": {
+        "node": "pr_payload"
+      },
+      "label": "approved"
+    },
+    {
+      "id": "e19",
+      "source": {
+        "node": "human",
+        "port": "rejected"
+      },
+      "target": {
+        "node": "parked"
+      },
+      "label": "rejected"
+    },
+    {
+      "id": "e20",
+      "source": {
+        "node": "pr_payload"
+      },
+      "target": {
+        "node": "open_pr"
+      }
+    },
+    {
+      "id": "e21",
+      "source": {
+        "node": "open_pr"
+      },
+      "target": {
+        "node": "shipped"
+      }
+    },
+    {
+      "id": "e22",
+      "source": {
+        "node": "triage",
+        "port": "kind.bug"
+      },
+      "target": {
+        "node": "repro"
+      },
+      "label": "bug"
+    },
+    {
+      "id": "e23",
+      "source": {
+        "node": "triage",
+        "port": "kind.feature"
+      },
+      "target": {
+        "node": "criteria"
+      },
+      "label": "feature"
+    },
+    {
+      "id": "e24",
+      "source": {
+        "node": "triage",
+        "port": "kind.chore"
+      },
+      "target": {
+        "node": "dedupe"
+      },
+      "label": "chore"
+    },
+    {
+      "id": "e25",
+      "source": {
+        "node": "repro"
+      },
+      "target": {
+        "node": "dedupe"
+      }
+    },
+    {
+      "id": "e26",
+      "source": {
+        "node": "criteria"
+      },
+      "target": {
+        "node": "dedupe"
+      }
+    }
+  ],
+  "annotations": [
+    {
+      "id": "g_triage",
+      "kind": "group",
+      "title": "Triage and context",
+      "color": "blue",
+      "members": ["triage", "repro", "criteria", "dedupe", "context"]
+    },
+    {
+      "id": "g_plan",
+      "kind": "group",
+      "title": "Plan",
+      "color": "grey",
+      "members": ["planner", "plan"]
+    },
+    {
+      "id": "g_impl",
+      "kind": "group",
+      "title": "Implement each task",
+      "color": "green",
+      "members": ["tasks", "implementer"]
+    },
+    {
+      "id": "g_verify",
+      "kind": "group",
+      "title": "Verify and fix loop",
+      "color": "blue",
+      "members": ["ci", "ci_gate", "fixer"]
+    },
+    {
+      "id": "g_review",
+      "kind": "group",
+      "title": "Review",
+      "color": "pink",
+      "members": ["review", "review_gate"]
+    },
+    {
+      "id": "g_release",
+      "kind": "group",
+      "title": "Risk-based release",
+      "color": "yellow",
+      "members": ["risk_gate", "human", "pr_payload", "open_pr"]
+    },
+    {
+      "id": "note1",
+      "kind": "note",
+      "text": "Uses every built-in node type. A jev triage routes by kind and scores risk, a map loop implements each planned task, and a fixer agent handles both CI failures and review feedback. Low-risk changes skip the human; high-risk ones need maintainer sign-off. settings.maxIterations bounds every loop.",
+      "color": "yellow"
+    }
+  ],
+  "ui": {
+    "positions": {
+      "issue": {
+        "x": 0,
+        "y": 200
+      },
+      "triage": {
+        "x": 280,
+        "y": 200
+      },
+      "dedupe": {
+        "x": 880,
+        "y": 200
+      },
+      "context": {
+        "x": 1160,
+        "y": 200
+      },
+      "planner": {
+        "x": 1480,
+        "y": 200
+      },
+      "plan": {
+        "x": 1760,
+        "y": 200
+      },
+      "tasks": {
+        "x": 2080,
+        "y": 200
+      },
+      "implementer": {
+        "x": 2380,
+        "y": 40
+      },
+      "ci": {
+        "x": 2700,
+        "y": 200
+      },
+      "ci_gate": {
+        "x": 2980,
+        "y": 200
+      },
+      "fixer": {
+        "x": 2980,
+        "y": 420
+      },
+      "review": {
+        "x": 3300,
+        "y": 200
+      },
+      "review_gate": {
+        "x": 3580,
+        "y": 200
+      },
+      "risk_gate": {
+        "x": 3900,
+        "y": 200
+      },
+      "human": {
+        "x": 4180,
+        "y": 60
+      },
+      "pr_payload": {
+        "x": 4480,
+        "y": 200
+      },
+      "open_pr": {
+        "x": 4780,
+        "y": 200
+      },
+      "shipped": {
+        "x": 5080,
+        "y": 200
+      },
+      "parked": {
+        "x": 4180,
+        "y": 420
+      },
+      "g_triage": {
+        "x": 256,
+        "y": 0
+      },
+      "g_plan": {
+        "x": 1456,
+        "y": 160
+      },
+      "g_impl": {
+        "x": 2056,
+        "y": 0
+      },
+      "g_verify": {
+        "x": 2676,
+        "y": 160
+      },
+      "g_review": {
+        "x": 3276,
+        "y": 160
+      },
+      "g_release": {
+        "x": 3876,
+        "y": 20
+      },
+      "note1": {
+        "x": 280,
+        "y": 620
+      },
+      "repro": {
+        "x": 580,
+        "y": 20
+      },
+      "criteria": {
+        "x": 580,
+        "y": 380
+      }
+    },
+    "sizes": {
+      "g_triage": {
+        "w": 1180,
+        "h": 520
+      },
+      "g_plan": {
+        "w": 580,
+        "h": 140
+      },
+      "g_impl": {
+        "w": 600,
+        "h": 360
+      },
+      "g_verify": {
+        "w": 580,
+        "h": 440
+      },
+      "g_review": {
+        "w": 580,
+        "h": 140
+      },
+      "g_release": {
+        "w": 1180,
+        "h": 360
+      },
+      "note1": {
+        "w": 420,
+        "h": 150
+      }
+    }
+  }
+}

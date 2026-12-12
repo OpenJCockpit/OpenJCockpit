@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_variables",
+  "name": "Variables demo",
+  "description": "Workflow variables read with {{$vars.name}} in a prompt.",
+  "settings": {},
+  "variables": [
+    {
+      "name": "tone",
+      "type": "string",
+      "default": "friendly"
+    },
+    {
+      "name": "max_words",
+      "type": "number",
+      "default": 50
+    }
+  ],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "text",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "rewrite",
+      "type": "llm",
+      "label": "Rewrite",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "prompt": "Rewrite the text below in a {{$vars.tone}} tone, in at most {{$vars.max_words}} words.\n\n{{input1.text}}",
+        "maxTokens": 300
+      }
+    },
+    {
+      "id": "result",
+      "type": "output",
+      "config": {
+        "value": "{{rewrite.text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "rewrite"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "rewrite"
+      },
+      "target": {
+        "node": "result"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 0
+      },
+      "rewrite": {
+        "x": 240,
+        "y": 0
+      },
+      "result": {
+        "x": 560,
+        "y": 0
+      }
+    }
+  }
+}

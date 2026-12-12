@@ -37,20 +37,22 @@ public class A2AServices {
     static final int MAX_SECRET_LENGTH = 4096;
 
     private final A2AServiceStore store;
+    private final A2AServiceUsage usage;
     private final A2AServiceSecrets secrets;
     private final A2AProviderClients clients;
     private final A2AProvidersProperties configured;
     private final Clock clock;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public A2AServices(A2AServiceStore store, A2AServiceSecrets secrets, A2AProviderClients clients,
-                       A2AProvidersProperties configured) {
-        this(store, secrets, clients, configured, Clock.systemUTC());
+    public A2AServices(A2AServiceStore store, A2AServiceUsage usage, A2AServiceSecrets secrets,
+                       A2AProviderClients clients, A2AProvidersProperties configured) {
+        this(store, usage, secrets, clients, configured, Clock.systemUTC());
     }
 
-    A2AServices(A2AServiceStore store, A2AServiceSecrets secrets, A2AProviderClients clients,
+    A2AServices(A2AServiceStore store, A2AServiceUsage usage, A2AServiceSecrets secrets, A2AProviderClients clients,
                 A2AProvidersProperties configured, Clock clock) {
         this.store = store;
+        this.usage = usage;
         this.secrets = secrets;
         this.clients = clients;
         this.configured = configured;
@@ -118,7 +120,7 @@ public class A2AServices {
     public synchronized void delete(String id) {
         rejectConfigured(id);
         store.find(id).orElseThrow(() -> notFound(id));
-        var workflows = store.workflowsUsing(id);
+        var workflows = usage.workflowsUsing(id);
         if (!workflows.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A2A service '" + id + "' is used by workflow"
                     + (workflows.size() == 1 ? " " : "s ") + String.join(", ", workflows)

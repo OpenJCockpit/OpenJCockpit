@@ -6,6 +6,7 @@ import nl.metafactory.aicontrol.model.GitWorkspaceJobErrorCode;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,16 +18,13 @@ class JobWorkflowCheckTest {
     final EmbabelAgentClient client = mock(EmbabelAgentClient.class);
     final JobWorkflowCheck check = new JobWorkflowCheck(client);
 
-    static WorkflowDefinitionDto workflow(List<String> agentIds) {
-        var wf = mock(WorkflowDefinitionDto.class);
-        when(wf.agentIds()).thenReturn(agentIds);
-        return wf;
-    }
+    static final Map<String, Object> WITH_AGENT = Map.of("nodes", List.of(Map.of("id", "agent_1", "type", "agent")));
+    static final Map<String, Object> WITHOUT_AGENT = Map.of("nodes", List.of(Map.of("id", "start", "type", "input")));
 
     @Test
     void workflowWithLinkedAgentsPasses() {
-        var wf = workflow(List.of("a2a:litellm:qa-engineer"));
-        when(client.getWorkflow("wf-1")).thenReturn(Optional.of(wf));
+        when(client.getWorkflow("wf-1")).thenReturn(Optional.of(mock(WorkflowDefinitionDto.class)));
+        when(client.getWorkflowGraph("wf-1")).thenReturn(Optional.of(WITH_AGENT));
         assertThat(check.problem("wf-1")).isEmpty();
     }
 
@@ -39,8 +37,8 @@ class JobWorkflowCheckTest {
 
     @Test
     void workflowWithoutAgentsIsRejected() {
-        var wf = workflow(List.of());
-        when(client.getWorkflow("wf-empty")).thenReturn(Optional.of(wf));
+        when(client.getWorkflow("wf-empty")).thenReturn(Optional.of(mock(WorkflowDefinitionDto.class)));
+        when(client.getWorkflowGraph("wf-empty")).thenReturn(Optional.of(WITHOUT_AGENT));
         assertThat(check.problem("wf-empty")).get().extracting(e -> e.code())
                 .isEqualTo(GitWorkspaceJobErrorCode.WORKFLOW_HAS_NO_AGENTS);
     }

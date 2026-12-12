@@ -99,8 +99,8 @@ class SpecQueueRunnerFlowTest {
     }
 
     private static WorkflowDefinitionDto workflow() {
-        return new WorkflowDefinitionDto("wf", "WF", null, null, null, null, null, null, null, null, null,
-                false, null, null, null, null, null, null);
+        return new WorkflowDefinitionDto("wf", "WF", null, null, null, null, null, null, null, null,
+                false, null, null, null, null, null, null, null);
     }
 
     private SpecQueueItem item(String spec, boolean autoMerge) {

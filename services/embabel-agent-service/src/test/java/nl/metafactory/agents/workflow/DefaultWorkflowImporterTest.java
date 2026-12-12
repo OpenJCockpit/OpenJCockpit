@@ -26,7 +26,7 @@ class DefaultWorkflowImporterTest {
         properties = new WorkflowDefinitionProperties();
         properties.setPath(tempDir.toString());
         var store = new YamlDefinitionStore();
-        workflowRepository = new WorkflowDefinitionRepository(properties, store, new nl.metafactory.agents.workflow.agents.InMemoryWorkflowAgentLinks());
+        workflowRepository = new WorkflowDefinitionRepository(properties, store, new nl.metafactory.agents.workflow.WorkflowGraphConverter(new nl.metafactory.agents.config.ApprovalGateProperties()));
         groupRepository = new WorkflowGroupRepository(properties, store);
         importer = new DefaultWorkflowImporter(properties, workflowRepository, groupRepository, new DefaultWorkflowBundleReader());
     }

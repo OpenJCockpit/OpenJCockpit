@@ -2,6 +2,7 @@ package nl.metafactory.agents.workflow;
 
 import nl.metafactory.agents.workflow.agents.AgentRef;
 
+import nl.metafactory.agents.approval.model.ApprovalGateConfig;
 import nl.metafactory.agents.model.AgentRunRequest;
 import nl.metafactory.agents.model.RunInitiator;
 import nl.metafactory.agents.orchestration.AgentOrchestrator;
@@ -58,6 +59,7 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
     private final PolicyDecisionService policyDecisionService;
     private final CurrentUserProvider currentUserProvider;
     private final nl.metafactory.agents.gitworkspace.GitWorkspaceTickets gitWorkspaceTickets;
+    private final nl.metafactory.agents.config.GraphExecutionProperties graphProperties;
 
     public WorkflowExecutionService(WorkflowDefinitionRepository workflowRepository,
                                      AgentSpecRepository agentSpecRepository,
@@ -71,7 +73,6 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
                 new nl.metafactory.agents.gitworkspace.GitWorkspaceTickets(new nl.metafactory.agents.gitworkspace.GitWorkspaceProperties()));
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     public WorkflowExecutionService(WorkflowDefinitionRepository workflowRepository,
                                      AgentSpecRepository agentSpecRepository,
                                      SubagentSpecRepository subagentSpecRepository,
@@ -80,6 +81,22 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
                                      PolicyDecisionService policyDecisionService,
                                      CurrentUserProvider currentUserProvider,
                                      nl.metafactory.agents.gitworkspace.GitWorkspaceTickets gitWorkspaceTickets) {
+        this(workflowRepository, agentSpecRepository, subagentSpecRepository, skillSpecRepository, orchestrator,
+                policyDecisionService, currentUserProvider, gitWorkspaceTickets,
+                new nl.metafactory.agents.config.GraphExecutionProperties());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public WorkflowExecutionService(WorkflowDefinitionRepository workflowRepository,
+                                     AgentSpecRepository agentSpecRepository,
+                                     SubagentSpecRepository subagentSpecRepository,
+                                     SkillSpecRepository skillSpecRepository,
+                                     AgentOrchestrator orchestrator,
+                                     PolicyDecisionService policyDecisionService,
+                                     CurrentUserProvider currentUserProvider,
+                                     nl.metafactory.agents.gitworkspace.GitWorkspaceTickets gitWorkspaceTickets,
+                                     nl.metafactory.agents.config.GraphExecutionProperties graphProperties) {
+        this.graphProperties = graphProperties;
         this.gitWorkspaceTickets = gitWorkspaceTickets;
         this.workflowRepository = workflowRepository;
         this.agentSpecRepository = agentSpecRepository;
@@ -126,11 +143,38 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
     WorkflowStartResponse doStart(WorkflowDefinition workflow, WorkflowStartInput input,
                                    RunInitiator initiator, String triggerSource, List<String> chainAncestry) {
         Objects.requireNonNull(initiator, "initiator must not be null — identity must be carried explicitly, never silently defaulted");
+        // Stage 1 of graph execution (ADR 002): a workflow that carries a graph runs from the agent list and
+        // gate derived from it; the legacy fields are only used for a workflow without one. A graph the loop
+        // cannot execute (branches, joins, other cycles) is refused here with the reason.
+        List<String> plannedAgentIds = workflow.agentIds();
+        ApprovalGateConfig plannedGate = workflow.approvalGate();
+        nl.metafactory.agents.model.GraphRunSpec graphSpec = null;
+        if (WorkflowGraphConverter.hasGraph(workflow)) {
+            WorkflowGraphRunPlanner.RunPlan plan = WorkflowGraphRunPlanner.plan(workflow.graph());
+            boolean interpretable = graphProperties.isEnabled() && WorkflowGraphValidator.executableProblems(workflow.graph()).isEmpty();
+            if (plan.executable() && !interpretable) {
+                plannedAgentIds = plan.agentIds();
+                plannedGate = plan.approvalGate();
+            } else if (WorkflowGraphRunPlanner.NO_AGENTS.equals(plan.unsupportedReason())) {
+                plannedAgentIds = List.of();
+                plannedGate = null;
+            } else if (interpretable) {
+                // With the flag on, every graph (chains included, item 8 of the execution spec) goes to the graph
+                // interpreter; with it off, only a graph the chain loop cannot run does. Denied agents fail only their own branch, at the moment the node runs.
+                plannedAgentIds = WorkflowGraphRunPlanner.agentRefs(workflow.graph());
+                plannedGate = null;
+                graphSpec = new nl.metafactory.agents.model.GraphRunSpec(workflow.graph(), triggerSource);
+            } else {
+                log.warn("Workflow {} start refused: graph not executable yet: {}", workflow.id(), plan.unsupportedReason());
+                return new WorkflowStartResponse(workflow.id(), null, "BLOCKED", Instant.now(),
+                        "This workflow's graph is not executable yet: " + plan.unsupportedReason());
+            }
+        }
         if (workflow.workflowOrbs() != null) {
             for (WorkflowOrb orb : workflow.workflowOrbs()) {
                 String placementStage = orb.placementStage();
                 if (placementStage != null && !placementStage.isBlank()
-                        && (workflow.agentIds() == null || !workflow.agentIds().contains(placementStage))) {
+                        && (plannedAgentIds == null || !plannedAgentIds.contains(placementStage))) {
                     return new WorkflowStartResponse(workflow.id(), null, "BLOCKED", Instant.now(),
                             "Workflow orb anchor stage '" + placementStage + "' is not among this workflow's selected agents");
                 }
@@ -140,13 +184,13 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
         // A workflow's agents are references to the central agent catalog (linking table
         // workflow_agent_refs). Anything else — e.g. a built-in stage id from a pre-catalog workflow
         // file — is not runnable and blocks the start until the workflow is re-linked.
-        List<String> candidateAgentIds = workflow.agentIds() == null ? List.of()
-                : workflow.agentIds().stream().filter(AgentRef::isRef).toList();
+        List<String> candidateAgentIds = plannedAgentIds == null ? List.of()
+                : plannedAgentIds.stream().filter(AgentRef::isRef).toList();
 
         if (candidateAgentIds.isEmpty()) {
             log.warn("Workflow {} has no catalog agents linked; blocking start", workflowId);
             return new WorkflowStartResponse(workflowId, null, "BLOCKED", Instant.now(),
-                    "Workflow '" + workflowId + "' has no agents linked; link agents from Workflow design → Agents in Design → Workflows.");
+                    "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph.");
         }
 
         List<String> resolvedAgentIds = applyPolicyFilter(workflow, candidateAgentIds, triggerSource, initiator);
@@ -208,7 +252,7 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
 
         var runRequest = new AgentRunRequest(customerId, resolveSpecPayload(workflow, input), resolvedAgentIds,
                 "workflow:" + workflowId, repositoryUrl, input.gitUsername(), input.gitToken(),
-                workflow.approvalGate(), baseBranch, workflowId, startedBy, initiator, chainAncestry);
+                plannedGate, baseBranch, workflowId, startedBy, initiator, chainAncestry, graphSpec);
         var run = gitWorkspace == null ? orchestrator.start(runRequest) : orchestrator.start(runRequest, gitWorkspace);
 
         return new WorkflowStartResponse(workflowId, run.runId(), run.status(), run.startedAt(),
@@ -339,7 +383,7 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
                 userId, null, null, null, null, filePath, fileEventType, Instant.now(), Map.of());
     }
 
-    private PolicyDecisionContext buildEntityContext(WorkflowDefinition workflow, String action,
+    static PolicyDecisionContext buildEntityContext(WorkflowDefinition workflow, String action,
                                                       String agentId, String subagentId, String skillId,
                                                       String mcpToolName, String triggerSource, RunInitiator initiator) {
         String customerId = workflow.execution() != null ? workflow.execution().customerId() : null;

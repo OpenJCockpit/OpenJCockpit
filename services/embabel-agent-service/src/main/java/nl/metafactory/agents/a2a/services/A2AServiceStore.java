@@ -65,14 +65,6 @@ public class A2AServiceStore {
         return jdbc.sql("DELETE FROM a2a_services WHERE id = :id").param("id", id).update() > 0;
     }
 
-    /** Workflows that link at least one agent of the service ({@code workflow_agent_refs}). */
-    public List<String> workflowsUsing(String id) {
-        return jdbc.sql("""
-                        SELECT DISTINCT workflow_id FROM workflow_agent_refs
-                        WHERE source = 'A2A' AND provider = :id ORDER BY workflow_id""")
-                .param("id", id).query(String.class).list();
-    }
-
     private static java.util.Map<String, Object> params(StoredService s) {
         var p = new java.util.HashMap<String, Object>();
         p.put("id", s.id());

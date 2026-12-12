@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 2,
+  "id": "wf_ex_weather",
+  "name": "Weather brief",
+  "description": "A tool call feeding an LLM. The tool id is illustrative and must exist in your tool registry.",
+  "settings": {},
+  "variables": [],
+  "nodes": [
+    {
+      "id": "input1",
+      "type": "input",
+      "config": {
+        "fields": [
+          {
+            "name": "city",
+            "type": "string",
+            "required": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "weather",
+      "type": "tool",
+      "label": "Get weather",
+      "config": {
+        "tool": "get_weather",
+        "arguments": {
+          "city": "{{input1.city}}"
+        }
+      }
+    },
+    {
+      "id": "brief",
+      "type": "llm",
+      "label": "Write brief",
+      "config": {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "prompt": "Turn this weather data into a friendly two-sentence brief for {{input1.city}}:\n\n{{weather.result}}",
+        "maxTokens": 150
+      }
+    },
+    {
+      "id": "out1",
+      "type": "output",
+      "config": {
+        "value": "{{brief.text}}"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": {
+        "node": "input1"
+      },
+      "target": {
+        "node": "weather"
+      }
+    },
+    {
+      "id": "e2",
+      "source": {
+        "node": "weather"
+      },
+      "target": {
+        "node": "brief"
+      }
+    },
+    {
+      "id": "e3",
+      "source": {
+        "node": "brief"
+      },
+      "target": {
+        "node": "out1"
+      }
+    }
+  ],
+  "ui": {
+    "positions": {
+      "input1": {
+        "x": 0,
+        "y": 0
+      },
+      "weather": {
+        "x": 240,
+        "y": 0
+      },
+      "brief": {
+        "x": 520,
+        "y": 0
+      },
+      "out1": {
+        "x": 800,
+        "y": 0
+      }
+    }
+  }
+}

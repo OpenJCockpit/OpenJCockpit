@@ -116,8 +116,8 @@ class EmbabelAgentClientTest {
 
     private WorkflowDefinitionDto workflow(String id) {
         return new WorkflowDefinitionDto(id, "Onboarding", "Noordzee Logistics", null, "desc",
-                List.of("requirement"), List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
-                null, null);
+                List.of(), List.of(), List.of(), null, null, false, null, "ACTIVE", null, null,
+                null, null, null);
     }
 
     @Test
@@ -166,6 +166,47 @@ class EmbabelAgentClientTest {
                 .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
 
         assertThat(client.getWorkflow("wf-1")).isPresent();
+    }
+
+    @Test
+    void getWorkflowGraphReturnsTheDocumentOrEmptyOn404() {
+        server.enqueue(new MockResponse().setBody("{\"schemaVersion\":2}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(404));
+
+        assertThat(client.getWorkflowGraph("wf-1")).hasValueSatisfying(g -> assertThat(g).containsEntry("schemaVersion", 2));
+        assertThat(client.getWorkflowGraph("missing")).isEmpty();
+    }
+
+    @Test
+    void putWorkflowGraphSendsTheDocumentAndMapsErrors() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"schemaVersion\":2}")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(400)
+                .setBody(springBootErrorBody(400, "Bad Request", "A graph document must not be empty",
+                        "/api/workflows/wf-1/graph"))
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+        server.enqueue(new MockResponse().setResponseCode(404));
+
+        assertThat(client.putWorkflowGraph("wf-1", java.util.Map.of("schemaVersion", 2))).containsEntry("schemaVersion", 2);
+        assertThat(server.takeRequest().getBody().readUtf8()).isEqualTo("{\"schemaVersion\":2}");
+        assertThatThrownBy(() -> client.putWorkflowGraph("wf-1", java.util.Map.of()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(400));
+        assertThatThrownBy(() -> client.putWorkflowGraph("missing", java.util.Map.of("a", 1)))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode().value()).isEqualTo(404));
+    }
+
+    @Test
+    void convertWorkflowsToGraphPassesDryRunAndReadsTheReport() throws Exception {
+        server.enqueue(new MockResponse().setBody("[{\"workflowId\":\"wf-1\",\"outcome\":\"CONVERTED\",\"graphStatus\":\"CONVERTED\",\"warnings\":[]}]")
+                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE));
+
+        var report = client.convertWorkflowsToGraph(false);
+
+        assertThat(report).singleElement().satisfies(r -> assertThat(r.workflowId()).isEqualTo("wf-1"));
+        assertThat(server.takeRequest().getPath()).isEqualTo("/api/workflows/convert-to-graph?dryRun=false");
     }
 
     @Test

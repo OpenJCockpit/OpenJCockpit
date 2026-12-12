@@ -170,8 +170,8 @@ class RunnerStepsUnitTest {
 
     // ---- binding step
     private static WorkflowDefinitionDto wf(String project, String group, boolean prompt) {
-        return new WorkflowDefinitionDto("wf", "WF", project, group, null, null, null, null, null, null, null,
-                prompt, null, null, null, null, null, null);
+        return new WorkflowDefinitionDto("wf", "WF", project, group, null, null, null, null, null, null,
+                prompt, null, null, null, null, null, null, null);
     }
 
     @Test

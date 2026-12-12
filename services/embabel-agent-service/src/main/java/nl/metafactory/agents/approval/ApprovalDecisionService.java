@@ -108,9 +108,9 @@ public class ApprovalDecisionService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Feedback is not supported for placement stage '" + gate.placementStage() + "'");
         }
-        if (gate.iteration() > properties.getMaxFeedbackIterations()) {
+        if (gate.iteration() > Math.min(gate.maxFeedbackIterations(), properties.getMaxFeedbackIterations())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "The feedback iteration limit (" + properties.getMaxFeedbackIterations()
+                    "The feedback iteration limit (" + Math.min(gate.maxFeedbackIterations(), properties.getMaxFeedbackIterations())
                             + ") for this run has been reached");
         }
         String comment = command.comment();
@@ -135,6 +135,11 @@ public class ApprovalDecisionService {
         if (gate == null || !gate.isOpen()) {
             return null;
         }
+        // Graph runs: a decision that names a node must name the node that is open (409 otherwise).
+        if (command.nodeId() != null && candidate.graph() != null
+                && !command.nodeId().equals(candidate.graph().openApprovalNode())) {
+            return null;
+        }
         if (command.iteration() != gate.iteration() || gate.decidedIterations().contains(command.iteration())) {
             return null;
         }
@@ -143,6 +148,7 @@ public class ApprovalDecisionService {
 
     private ApprovalDecisionResult accept(PipelineState state, ApprovalGateState gate, ApprovalDecisionCommand command) {
         gate.setAcceptedFinal(true);
+        decideGraphNode(state, gate, "approved", command);
         runStore.setStatus(state.runId(), "RUNNING");
         log.info("approval.gate.resumed runId={} iteration={}", state.runId(), command.iteration());
         continuation.resume(state);
@@ -150,6 +156,15 @@ public class ApprovalDecisionService {
     }
 
     private ApprovalDecisionResult deny(PipelineState state, ApprovalGateState gate, ApprovalDecisionCommand command) {
+        // A graph whose approval node has a connected 'rejected' port carries on along it; otherwise (and always
+        // for a chain run) a rejection ends the run.
+        if (state.graph() != null && state.graph().model().outgoing(gate.placementStage()).stream()
+                .anyMatch(edge -> "rejected".equals(edge.sourcePort()))) {
+            decideGraphNode(state, gate, "rejected", command);
+            runStore.setStatus(state.runId(), "RUNNING");
+            continuation.resume(state);
+            return new ApprovalDecisionResult(state.runId(), "RUNNING", command.iteration(), "Rejected");
+        }
         runStore.setStatus(state.runId(), "DENIED");
         log.info("approval.gate.denied runId={} iteration={}", state.runId(), command.iteration());
         return new ApprovalDecisionResult(state.runId(), "DENIED", command.iteration(), "Denied");
@@ -165,10 +180,20 @@ public class ApprovalDecisionService {
         // never hardcodes the placement stage name and stays correct if the extension seam
         // (out-of-scope item 17) is ever widened to another stage.
         state.reopenStage(gate.placementStage());
+        decideGraphNode(state, gate, "changes", command);
         runStore.setStatus(state.runId(), "RUNNING");
         log.info("approval.feedback.iteration.started runId={} iteration={}", state.runId(), command.iteration());
         continuation.resume(state);
         return new ApprovalDecisionResult(state.runId(), "RUNNING", command.iteration(), "Accepted with comments");
+    }
+
+    /** Graph runs: tells the interpreter which port of the decided approval node to continue along. */
+    private static void decideGraphNode(PipelineState state, ApprovalGateState gate, String port,
+                                        ApprovalDecisionCommand command) {
+        if (state.graph() != null) {
+            state.graph().setPendingDecision(new nl.metafactory.agents.graph.GraphRunState.PendingDecision(
+                    gate.placementStage(), port, command.comment(), command.actorUsername()));
+        }
     }
 
     private void audit(PipelineState state, ApprovalDecisionCommand command, ApprovalGateState gate) {

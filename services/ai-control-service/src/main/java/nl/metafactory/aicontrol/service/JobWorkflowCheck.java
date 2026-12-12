@@ -24,10 +24,9 @@ public class JobWorkflowCheck {
             return Optional.of(new PreflightError(GitWorkspaceJobErrorCode.WORKFLOW_NOT_FOUND,
                     "Workflow '" + workflowId + "' does not exist"));
         }
-        var agents = workflow.get().agentIds();
-        if (agents == null || agents.isEmpty()) {
+        if (!agentClient.getWorkflowGraph(workflowId).map(WorkflowGraphAgents::hasAgentNode).orElse(false)) {
             return Optional.of(new PreflightError(GitWorkspaceJobErrorCode.WORKFLOW_HAS_NO_AGENTS,
-                    "Workflow '" + workflowId + "' has no agents linked; link agents in Workflow design"));
+                    "Workflow '" + workflowId + "' has no agents; add an agent in Design → Graph and save the graph"));
         }
         return Optional.empty();
     }

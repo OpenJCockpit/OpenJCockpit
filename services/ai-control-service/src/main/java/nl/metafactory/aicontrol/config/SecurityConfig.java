@@ -62,7 +62,7 @@ public class SecurityConfig {
             "/api/agent-catalog", "/api/agent-catalog/providers/*/agents/*/card",
             "/api/git-workspace-jobs/*", "/api/git-workspace-jobs/*/events",
             "/api/workflows", "/api/workflows/export", "/api/workflows/*", "/api/workflows/*/decision-logs",
-            "/api/workflows/*/executions", "/api/workflows/*/executions/*",
+            "/api/workflows/*/executions", "/api/workflows/*/executions/*", "/api/workflows/*/graph",
             "/api/workflow-executions/*/decision-logs",
             "/api/workflow-groups", "/api/workflow-groups/*",
             "/api/opa-config", "/api/opa-config/health",
@@ -110,6 +110,8 @@ public class SecurityConfig {
                 .requestMatchers(DELETE, integrationConfigs()).hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/projects/*/spec-queue/settings").hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/opa-config").hasRole(ADMIN)
+                // Rewrites every stored workflow when dryRun=false.
+                .requestMatchers(POST, "/api/workflows/convert-to-graph").hasRole(ADMIN)
                 .requestMatchers(POST, "/api/skills-marketplaces", "/api/a2a-services").hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN)
                 .requestMatchers(DELETE, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN);
@@ -123,7 +125,7 @@ public class SecurityConfig {
                 .requestMatchers(DELETE, "/api/agent-runs/*").hasRole(OPERATOR)
                 .requestMatchers(POST, "/api/workflows", "/api/workflows/import", "/api/workflows/*/start",
                         "/api/workflow-groups").hasRole(OPERATOR)
-                .requestMatchers(PUT, "/api/workflows/*", "/api/workflow-groups/*").hasRole(OPERATOR)
+                .requestMatchers(PUT, "/api/workflows/*", "/api/workflows/*/graph", "/api/workflow-groups/*").hasRole(OPERATOR)
                 .requestMatchers(DELETE, "/api/workflows/*", "/api/workflow-groups/*").hasRole(OPERATOR)
                 .requestMatchers(POST, DEFINITION_COLLECTIONS).hasRole(OPERATOR)
                 .requestMatchers(POST, suffixed(DEFINITION_COLLECTIONS, "/generate-from-prompt")).hasRole(OPERATOR)

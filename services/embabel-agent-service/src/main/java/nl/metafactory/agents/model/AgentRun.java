@@ -1,7 +1,11 @@
 package nl.metafactory.agents.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 public record AgentRun(
         String runId,
@@ -20,6 +24,13 @@ public record AgentRun(
         // FAILED — AC-13. Never a raw exception message.
         String failureSummary
 ) {
+    /** Graph runs: the state of every node that has events, keyed by node id; null for a chain run. */
+    @JsonProperty("nodeStates")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public Map<String, NodeRunState> nodeStates() {
+        return NodeRunState.fromEvents(events);
+    }
+
     public AgentRun withEvents(List<AgentEvent> newEvents) {
         return new AgentRun(runId, customerId, specFile, repositoryUrl, status, startedAt, newEvents,
                 generatedArtifacts, workflowId, startedBy, completedAt, failureSummary);
