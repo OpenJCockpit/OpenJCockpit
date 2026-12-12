@@ -151,15 +151,16 @@ public class WorkflowExecutionService implements ChildWorkflowStarter {
         nl.metafactory.agents.model.GraphRunSpec graphSpec = null;
         if (WorkflowGraphConverter.hasGraph(workflow)) {
             WorkflowGraphRunPlanner.RunPlan plan = WorkflowGraphRunPlanner.plan(workflow.graph());
-            if (plan.executable()) {
+            boolean interpretable = graphProperties.isEnabled() && WorkflowGraphValidator.executableProblems(workflow.graph()).isEmpty();
+            if (plan.executable() && !interpretable) {
                 plannedAgentIds = plan.agentIds();
                 plannedGate = plan.approvalGate();
             } else if (WorkflowGraphRunPlanner.NO_AGENTS.equals(plan.unsupportedReason())) {
                 plannedAgentIds = List.of();
                 plannedGate = null;
-            } else if (graphProperties.isEnabled() && WorkflowGraphValidator.executableProblems(workflow.graph()).isEmpty()) {
-                // A graph the chain loop cannot run (branches, joins, loops, several approval nodes) goes to the
-                // graph interpreter. Denied agents fail only their own branch, at the moment the node runs.
+            } else if (interpretable) {
+                // With the flag on, every graph (chains included, item 8 of the execution spec) goes to the graph
+                // interpreter; with it off, only a graph the chain loop cannot run does. Denied agents fail only their own branch, at the moment the node runs.
                 plannedAgentIds = WorkflowGraphRunPlanner.agentRefs(workflow.graph());
                 plannedGate = null;
                 graphSpec = new nl.metafactory.agents.model.GraphRunSpec(workflow.graph(), triggerSource);

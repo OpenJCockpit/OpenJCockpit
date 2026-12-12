@@ -117,15 +117,26 @@ class WorkflowExecutionServiceGraphTest {
     }
 
     @Test
-    void aChainGraphStaysOnTheLinearLoopEvenWithTheFlagOn() {
-        properties.setEnabled(true);
-
+    void aChainGraphStaysOnTheLinearLoopWithTheFlagOff() {
         start(chain());
 
         var request = ArgumentCaptor.forClass(AgentRunRequest.class);
         verify(orchestrator).start(request.capture());
         assertThat(request.getValue().graph()).isNull();
         assertThat(request.getValue().agentIds()).containsExactly("local:a");
+    }
+
+    
+    void aChainGraphRunsOnTheInterpreterWithTheFlagOn() {
+        properties.setEnabled(true);
+
+        start(chain());
+
+        var request = ArgumentCaptor.forClass(AgentRunRequest.class);
+        verify(orchestrator).start(request.capture());
+        assertThat(request.getValue().graph()).isNotNull();
+        assertThat(request.getValue().agentIds()).containsExactly("local:a");
+        assertThat(request.getValue().approvalGate()).isNull();
     }
 
     @Test
