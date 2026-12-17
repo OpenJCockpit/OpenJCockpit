@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Configuration;
 
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 @Configuration
@@ -149,6 +151,16 @@ public class GitAdapterConfig {
             public String getHeadCommitHash(Path repoPath) throws Exception {
                 try (var git = Git.open(repoPath.toFile())) {
                     return git.getRepository().resolve("HEAD").getName();
+                }
+            }
+
+            @Override
+            public Optional<Instant> lastCommitTime(Path repoPath, String relativePath) throws Exception {
+                try (var git = Git.open(repoPath.toFile())) {
+                    var commits = git.log().addPath(relativePath).setMaxCount(1).call().iterator();
+                    return commits.hasNext()
+                            ? Optional.of(Instant.ofEpochSecond(commits.next().getCommitTime()))
+                            : Optional.empty();
                 }
             }
         };

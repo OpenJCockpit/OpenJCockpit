@@ -236,4 +236,18 @@ class GitOperationServiceTest {
         when(ops.getHeadCommitHash(any())).thenThrow(new RuntimeException("no repo"));
         assertThat(service.getHeadCommitHash(Path.of("/noexist"))).isNull();
     }
+
+    @Test
+    void lastCommitTimeDelegates() throws Exception {
+        var time = java.time.Instant.parse("2026-12-08T09:15:00Z");
+        when(ops.lastCommitTime(Path.of("/tmp/repo"), "specs/001-x/spec.md"))
+                .thenReturn(java.util.Optional.of(time));
+        assertThat(service.lastCommitTime(Path.of("/tmp/repo"), "specs/001-x/spec.md")).contains(time);
+    }
+
+    @Test
+    void lastCommitTimeIsEmptyOnError() throws Exception {
+        when(ops.lastCommitTime(any(), any())).thenThrow(new RuntimeException("no repo"));
+        assertThat(service.lastCommitTime(Path.of("/noexist"), "specs/a.md")).isEmpty();
+    }
 }

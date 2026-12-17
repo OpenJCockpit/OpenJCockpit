@@ -8,6 +8,8 @@ import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Optional;
 
 import static nl.metafactory.aicontrol.model.GitCredentialType.NONE;
 
@@ -102,6 +104,18 @@ public class GitOperationService {
             return gitOps.getHeadCommitHash(repoPath);
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /**
+     * Time of the last commit that touched {@code relativePath}; empty when there is none
+     * or the lookup fails (callers fall back to another timestamp).
+     */
+    public Optional<Instant> lastCommitTime(Path repoPath, String relativePath) {
+        try {
+            return gitOps.lastCommitTime(repoPath, relativePath);
+        } catch (Exception e) {
+            return Optional.empty();
         }
     }
 

@@ -374,14 +374,32 @@ public class ProjectSpecService {
     private SpecFile buildSpecFile(String id, String fileName, Path file, boolean selected,
                                    String repositoryUrl) throws IOException {
         String content = Files.readString(file);
-        String lastChanged = formatDate(Files.getLastModifiedTime(file).toInstant());
+        String lastChanged = DateTimeFormatter.ISO_INSTANT.format(lastChangedAt(file, fileName));
         return new SpecFile(id, fileName, "", lastChanged, selected ? "Active" : "Open",
                 selected, content, repositoryUrl);
     }
 
-    private static String formatDate(Instant instant) {
-        return LocalDateTime.ofInstant(instant, ZoneOffset.UTC)
-                .format(DateTimeFormatter.ofPattern("d MMM HH:mm"));
+    /**
+     * When the spec last changed: the time of the last commit that touched it. A fresh clone
+     * gives every file the clone time as mtime, so the file time is only a fallback for a
+     * file without history (e.g. not a git checkout).
+     */
+    private Instant lastChangedAt(Path file, String fileName) throws IOException {
+        // fileName is relative to specs/ (e.g. "001-login/spec.md"), so the repository root is
+        // that many levels above the file; JGit wants '/'-separated paths, also on Windows.
+        String relativePath = SPECS_FOLDER + "/" + fileName;
+        Path repoDir = file;
+        for (int i = 0; i < relativePath.split("/").length && repoDir != null; i++) {
+            repoDir = repoDir.getParent();
+        }
+        if (repoDir != null && Files.exists(repoDir.resolve(".git"))) {
+            var commitTime = gitOps.lastCommitTime(repoDir, relativePath);
+            if (commitTime != null && commitTime.isPresent()) {
+                return commitTime.get();
+            }
+            log.debug("No commit found for spec {}; using the file time", fileName);
+        }
+        return Files.getLastModifiedTime(file).toInstant();
     }
 
     String specInitBranchPrefix(Project project) {

@@ -12,14 +12,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 @Component
@@ -83,8 +80,8 @@ public class StubSpecRepositoryClient implements SpecRepositoryClient {
         return new SpecFile(id, file.getName(), "", lastChanged, selected ? "Active" : "Open", selected, content, repositoryUrl);
     }
 
+    /** ISO-8601 UTC instant, the same format as {@link ProjectSpecService}; the dashboard formats it. */
     private static String formatDate(long epochMillis) {
-        return LocalDateTime.ofInstant(Instant.ofEpochMilli(epochMillis), ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH));
+        return DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(epochMillis));
     }
 }

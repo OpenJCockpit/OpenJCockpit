@@ -17,6 +17,8 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -125,10 +127,47 @@ class ProjectSpecServiceTest {
         assertThat(specs.get(0).status()).isEqualTo("Active");
         assertThat(specs.get(0).content()).isEqualTo("# alpha");
         assertThat(specs.get(0).repositoryUrl()).isEqualTo("https://github.com/org/repo.git");
-        assertThat(specs.get(0).lastChanged()).isNotBlank();
+        // ISO-8601 UTC instant (the dashboard formats it), never a year-less "d MMM HH:mm"
+        assertThat(Instant.parse(specs.get(0).lastChanged())).isNotNull();
         assertThat(specs.get(1).id()).isEqualTo("zeta");
         assertThat(specs.get(1).selected()).isFalse();
         assertThat(specs.get(1).status()).isEqualTo("Open");
+    }
+
+    @Test
+    void listSpecFilesReportsTheLastCommitTimeOfEachSpec() {
+        Instant committed = Instant.parse("2026-12-08T09:15:00Z");
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve(".git"));
+            Path featureDir = repoDir.resolve("specs").resolve("001-file-import-corrections");
+            Files.createDirectories(featureDir);
+            Files.writeString(featureDir.resolve("spec.md"), "# spec");
+        });
+        when(gitOps.lastCommitTime(any(Path.class), eq("specs/001-file-import-corrections/spec.md")))
+                .thenReturn(Optional.of(committed));
+
+        List<SpecFile> specs = service.listSpecFiles(projectId);
+
+        assertThat(specs).singleElement()
+                .satisfies(spec -> assertThat(spec.lastChanged()).isEqualTo("2026-12-08T09:15:00Z"));
+    }
+
+    @Test
+    void listSpecFilesFallsBackToTheFileTimeWhenTheSpecHasNoCommit() {
+        Instant fileTime = Instant.parse("2025-03-04T05:06:07Z");
+        cloneCreates(repoDir -> {
+            Files.createDirectories(repoDir.resolve(".git"));
+            Path specsDir = repoDir.resolve("specs");
+            Files.createDirectories(specsDir);
+            Path spec = Files.writeString(specsDir.resolve("loose.md"), "# loose");
+            Files.setLastModifiedTime(spec, FileTime.from(fileTime));
+        });
+        when(gitOps.lastCommitTime(any(Path.class), eq("specs/loose.md"))).thenReturn(Optional.empty());
+
+        List<SpecFile> specs = service.listSpecFiles(projectId);
+
+        assertThat(specs).singleElement()
+                .satisfies(spec -> assertThat(spec.lastChanged()).isEqualTo("2025-03-04T05:06:07Z"));
     }
 
     @Test

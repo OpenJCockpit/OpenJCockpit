@@ -54,6 +54,10 @@ SpecFile:
       type: string
     lastChanged:
       type: string
+      format: date-time
+      description: >-
+        When the spec last changed, as an ISO-8601 UTC instant (e.g. 2026-12-17T11:27:00Z): the time of
+        the last commit that touched the file, or its file time when it has no commit. Clients format it.
     status:
       type: string
     selected:

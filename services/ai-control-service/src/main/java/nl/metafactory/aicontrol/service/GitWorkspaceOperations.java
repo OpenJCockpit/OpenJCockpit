@@ -3,7 +3,9 @@ package nl.metafactory.aicontrol.service;
 import org.eclipse.jgit.transport.CredentialsProvider;
 
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface GitWorkspaceOperations {
 
@@ -26,4 +28,10 @@ public interface GitWorkspaceOperations {
                     CredentialsProvider credentials, int timeoutSeconds) throws Exception;
 
     String getHeadCommitHash(Path repoPath) throws Exception;
+
+    /**
+     * Commit time of the latest commit on HEAD that touched {@code relativePath}
+     * (repository-relative, '/'-separated), or empty when no commit touched it.
+     */
+    Optional<Instant> lastCommitTime(Path repoPath, String relativePath) throws Exception;
 }
