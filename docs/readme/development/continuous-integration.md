@@ -25,7 +25,7 @@ This is CI only: no image publishing, no deployment.
 
 | Workflow | Purpose |
 | --- | --- |
-| `e2e-ci.yml` | Playwright E2E suite (critical set blocking) in reduced mode. The suite lives in the OpenJCockpit-frontend repository; this workflow checks it out into `.frontend/` and runs it against this repository's reduced stack (`OJC_BACKEND_DIR`). Set the `FRONTEND_REF` repository variable to test against a frontend branch. If the frontend repository is private, add a `CROSS_REPO_TOKEN` secret with read access to it. **Non-blocking and informational**: not part of `ci-summary`, failures never fail a PR, no artefact upload (artefacts can contain live tokens). See [Testing](testing.md#ci-status-of-the-e2e-suite). |
+| `e2e-ci.yml` | Playwright E2E suite (critical set blocking) in reduced mode. The suite lives in the OpenJCockpit-frontend repository; this workflow checks it out into `.frontend/` and runs it against this repository's reduced stack (`OJC_BACKEND_DIR`). It checks out the frontend branch with the same name as this one while it exists, otherwise `main`, so changes made in both repositories are tested together. If the frontend repository is private, add a `CROSS_REPO_TOKEN` secret with read access to it. **Non-blocking and informational**: not part of `ci-summary`, failures never fail a PR, no artefact upload (artefacts can contain live tokens). See [Testing](testing.md#ci-status-of-the-e2e-suite). |
 | `pages.yml` | Deploys [`docs-site/`](../../../docs-site/) to GitHub Pages on changes to `main` ([openjcockpit.github.io/OpenJCockpit](https://openjcockpit.github.io/OpenJCockpit/)). |
 | `renovate.yml` | Dependency updates. See [Dependency management](../operations/dependency-management.md). |
 
