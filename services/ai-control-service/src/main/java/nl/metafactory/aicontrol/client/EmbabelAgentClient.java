@@ -438,6 +438,29 @@ public class EmbabelAgentClient {
 
     // ── A2A services ─────────────────────────────────────────────────────────
 
+    public List<AgentRuntimeDto> listAgentRuntimes() {
+        try {
+            var runtimes = webClient.get().uri("/api/agent-runtimes").retrieve()
+                    .bodyToFlux(AgentRuntimeDto.class).collectList().block();
+            return runtimes == null ? List.of() : runtimes;
+        } catch (Exception e) {
+            throw upstreamUnavailable("Agent runtimes could not be loaded from the agent service");
+        }
+    }
+
+    /** An unknown runtime (404) and one that is still up (409) keep the agent service's answer. */
+    public void deleteAgentRuntime(String id) {
+        try {
+            webClient.delete().uri("/api/agent-runtimes/{id}", id).retrieve().toBodilessEntity().block();
+        } catch (WebClientResponseException.NotFound e) {
+            throw notFound(e);
+        } catch (WebClientResponseException.Conflict e) {
+            throw conflict(e);
+        } catch (Exception e) {
+            throw upstreamUnavailable("The agent service could not delete the agent runtime");
+        }
+    }
+
     public List<A2AServiceDto> listA2AServices() {
         try {
             var services = webClient.get().uri("/api/a2a-services").retrieve()

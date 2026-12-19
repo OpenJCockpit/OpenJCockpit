@@ -1,5 +1,5 @@
 # A2A services shown in Workflow designer -> Configuration. Services from the agent service's
-# configuration are read-only; LiteLLM-compatible gateways can be added, changed and removed.
+# configuration are read-only; LiteLLM-compatible gateways and agent runtimes can be added, changed and removed.
 # Secrets (apiKey, callerClientSecret) are write-only.
 a2aServicesCollection:
   get:
@@ -22,7 +22,7 @@ a2aServicesCollection:
     tags:
       - A2AServices
     operationId: createA2AService
-    summary: Add a LiteLLM-compatible A2A gateway
+    summary: Add a LiteLLM-compatible A2A gateway or an agent runtime
     requestBody:
       required: true
       content:

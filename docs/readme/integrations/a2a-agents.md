@@ -14,12 +14,32 @@ section per source:
 | Section | Source | Workflow reference |
 | --- | --- | --- |
 | **Local** | Markdown agent definitions in the repository's [`agents/`](../../../agents/README.md) folder (mounted at `/agents`, recursive; subfolders become the hierarchy shown in the dashboard). | `local:<agent-id>` |
-| **One section per A2A provider** (locally: **LiteLLM**) | Agents served over the [Agent2Agent (A2A)](https://a2a-protocol.org/) protocol by a provider gateway. **Details** fetches the agent card live. | `a2a:<provider>:<agent>`, e.g. `a2a:litellm:qa-engineer` |
+| **One section per A2A provider** (locally: **LiteLLM**) | Agents served over the [Agent2Agent (A2A)](https://a2a-protocol.org/) protocol by a provider gateway or an agent runtime. **Details** fetches the agent card live. | `a2a:<provider>:<agent>`, e.g. `a2a:litellm:qa-engineer` |
 
-Additional LiteLLM-compatible A2A gateways can be added in the dashboard under
+Additional LiteLLM-compatible A2A gateways and agent runtimes can be added in the dashboard under
 **Workflow designer → Configuration → A2A services**. Their secrets are stored encrypted (AES-GCM)
 with `A2A_SERVICE_ENCRYPTION_SECRET` and `A2A_SERVICE_ENCRYPTION_SALT`; without that key nothing can
 be stored (fail closed).
+
+### Using the agents of an agent runtime
+
+Agents published in an agent runtime (dashboard: **Runtime Management**) can be used in workflows without
+registering each of them in LiteLLM. Add the runtime once as an A2A service of type **Agent runtime**:
+
+| Field | Local stack |
+| --- | --- |
+| Id | for example `main`; workflows then refer to `a2a:main:<agent>` |
+| Base URL | `http://embabel-agent-runtime:8082` |
+| Caller token URL | `http://keycloak:8080/realms/openjcockpit/protocol/openid-connect/token` |
+| Caller client id | `openjcockpit-a2a` |
+| Caller client secret | the value of `A2A_CLIENT_SECRET` |
+
+The agent service reads `GET /a2a` of the runtime, which lists the Agent Cards of the agents that are published
+over A2A for the tenant in the caller's token (locally `local`) and are not disabled. A change there is visible in the
+catalogue at once. Agents that only have a definition file, such as the seeded agents, are not listed; they stay
+available through LiteLLM. Use the client `openjcockpit-a2a`: the runtime accepts the workflow run header, which
+gives an agent its Git workspace, only from that client. In configuration the type is
+`openjcockpit.a2a-providers[].type: agent-runtime`.
 
 ## Defining an agent
 

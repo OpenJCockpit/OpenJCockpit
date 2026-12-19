@@ -67,6 +67,7 @@ public class SecurityConfig {
             "/api/workflow-groups", "/api/workflow-groups/*",
             "/api/opa-config", "/api/opa-config/health",
             "/api/skills-marketplaces", "/api/skill-catalog", "/api/a2a-services",
+            "/api/agent-runtimes", "/api/agent-runtimes/*/management/**",
             "/api/discovery-templates", "/api/discovery-spec-templates",
             "/api/projects/*/discovery/interviews", "/api/projects/*/discovery/interviews/*",
             "/api/projects/*/discovery/specs", "/api/projects/*/discovery/graph",
@@ -94,6 +95,9 @@ public class SecurityConfig {
         // Service-to-service: GitWorkspaceCredentialsController admits only the configured client (azp).
         auth.requestMatchers(GET, "/internal/git-workspaces/*/credentials").authenticated();
 
+        // Public: static files of a runtime's management frontend, loaded by the dashboard like its other remotes.
+        auth.requestMatchers(GET, "/api/agent-runtimes/*/ui/**").permitAll();
+
         // ── admin: platform and project administration ──────────────────────────────
         auth.requestMatchers("/actuator/**").hasRole(ADMIN)
                 .requestMatchers("/api/projects/*/git-credentials").hasRole(ADMIN)
@@ -112,7 +116,11 @@ public class SecurityConfig {
                 .requestMatchers(PUT, "/api/opa-config").hasRole(ADMIN)
                 .requestMatchers(POST, "/api/skills-marketplaces", "/api/a2a-services").hasRole(ADMIN)
                 .requestMatchers(PUT, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN)
-                .requestMatchers(DELETE, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN);
+                .requestMatchers(DELETE, "/api/skills-marketplaces/*", "/api/a2a-services/*").hasRole(ADMIN)
+                // The agent, skill, MCP server, guardrail and policy files of a runtime.
+                .requestMatchers(POST, "/api/agent-runtimes/*/management/**").hasRole(ADMIN)
+                .requestMatchers(PUT, "/api/agent-runtimes/*/management/**").hasRole(ADMIN)
+                .requestMatchers(DELETE, "/api/agent-runtimes/*", "/api/agent-runtimes/*/management/**").hasRole(ADMIN);
 
         // ── approver: deciding approval gates ───────────────────────────────────────
         auth.requestMatchers(POST, "/api/agent-runs/*/approval-gate/decision").hasRole(APPROVER);

@@ -27,7 +27,7 @@ public class A2AProvidersProperties {
 
     public static class Provider {
 
-        /** Provider implementation; currently {@code litellm}. */
+        /** Provider implementation: {@code litellm} or {@code agent-runtime}. */
         private String type;
 
         /** Provider id used in agent references ({@code a2a:<id>:<agent>}); defaults to the type. */
@@ -42,7 +42,7 @@ public class A2AProvidersProperties {
         /** Address users use, e.g. {@code http://localhost:4100}; defaults to base-url. */
         private String publicUrl;
 
-        /** The provider's single A2A key for this platform. */
+        /** The provider's single A2A key for this platform; an agent runtime has none. */
         private String apiKey;
 
         private Duration connectTimeout = Duration.ofSeconds(3);

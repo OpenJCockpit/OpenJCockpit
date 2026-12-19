@@ -58,11 +58,20 @@ public class LiteLlmHttpClient {
      */
     public LiteLlmHttpClient(String baseUrl, String apiKey, Duration connectTimeout, Duration readTimeout,
                              Supplier<Optional<String>> authorization) {
+        this(baseUrl, connectTimeout, readTimeout, authorization, requireKey(apiKey));
+    }
+
+    /** For an agent runtime called directly: the caller's Keycloak token is the only credential. */
+    public static LiteLlmHttpClient withoutKey(String baseUrl, Duration connectTimeout, Duration readTimeout,
+                                               Supplier<Optional<String>> authorization) {
+        return new LiteLlmHttpClient(baseUrl, connectTimeout, readTimeout, authorization, headers -> {
+        });
+    }
+
+    private LiteLlmHttpClient(String baseUrl, Duration connectTimeout, Duration readTimeout,
+                              Supplier<Optional<String>> authorization, Consumer<HttpHeaders> key) {
         Objects.requireNonNull(baseUrl, "baseUrl");
         this.authorization = Objects.requireNonNull(authorization, "authorization");
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalArgumentException("LiteLLM api key is required");
-        }
         var http = HttpClient.newBuilder().connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
@@ -70,8 +79,15 @@ public class LiteLlmHttpClient {
         this.rest = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
-                .defaultHeader(API_KEY_HEADER, "Bearer " + apiKey)
+                .defaultHeaders(key)
                 .build();
+    }
+
+    private static Consumer<HttpHeaders> requireKey(String apiKey) {
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalArgumentException("LiteLLM api key is required");
+        }
+        return headers -> headers.set(API_KEY_HEADER, "Bearer " + apiKey);
     }
 
     /** GET {@code path} (a URI template) and classify the outcome. */

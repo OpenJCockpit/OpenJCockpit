@@ -175,6 +175,10 @@ paths:
     $ref: 'paths/skills-marketplaces.yaml#/skillsMarketplaceById'
   /api/skill-catalog:
     $ref: 'paths/skill-catalog.yaml#/skillCatalog'
+  /api/agent-runtimes:
+    $ref: 'paths/agent-runtimes.yaml#/agentRuntimesCollection'
+  /api/agent-runtimes/{id}:
+    $ref: 'paths/agent-runtimes.yaml#/agentRuntimeById'
   /api/a2a-services:
     $ref: 'paths/a2a-services.yaml#/a2aServicesCollection'
   /api/a2a-services/{id}:
@@ -376,6 +380,8 @@ components:
       $ref: 'schemas/opa.yaml#/OpaConfigRequestDto'
     SkillsMarketplaceConnectionDto:
       $ref: 'schemas/skills-marketplace.yaml#/SkillsMarketplaceConnectionDto'
+    AgentRuntimeDto:
+      $ref: 'schemas/agent-runtime.yaml#/AgentRuntimeDto'
     A2AServiceDto:
       $ref: 'schemas/a2a-service.yaml#/A2AServiceDto'
     A2AServiceRequest:

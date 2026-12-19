@@ -1,6 +1,7 @@
 package nl.metafactory.agents.a2a.services;
 
 import nl.metafactory.agents.a2a.client.A2AProviderClient;
+import nl.metafactory.agents.a2a.client.AgentRuntimeA2AProviderClient;
 import nl.metafactory.agents.a2a.client.A2AProviderClients;
 import nl.metafactory.agents.a2a.client.A2AProvidersProperties;
 import nl.metafactory.agents.a2a.client.LiteLlmA2AProviderClient;
@@ -21,7 +22,7 @@ import java.util.List;
 
 /**
  * The A2A services the dashboard manages (Workflow designer → Configuration → A2A services): the
- * providers from configuration (read-only) plus LiteLLM-compatible gateways added in the dashboard,
+ * providers from configuration (read-only) plus LiteLLM-compatible gateways and agent runtimes added in the dashboard,
  * stored in {@code a2a_services} with encrypted secrets. Every change replaces the dashboard-added
  * clients in {@link A2AProviderClients}, so the catalog and workflow runs use it immediately.
  * An added service whose secrets cannot be decrypted stays listed but unusable (fail closed).
@@ -31,6 +32,7 @@ import java.util.List;
 public class A2AServices {
 
     private static final Logger log = LoggerFactory.getLogger(A2AServices.class);
+    static final List<String> TYPES = List.of(LiteLlmA2AProviderClient.TYPE, AgentRuntimeA2AProviderClient.TYPE);
     static final int MAX_ID_LENGTH = 40;
     static final int MAX_NAME_LENGTH = 100;
     static final int MAX_URL_LENGTH = 2048;
@@ -90,9 +92,13 @@ public class A2AServices {
         if (clients.isConfigured(id) || store.find(id).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An A2A service with id '" + id + "' already exists");
         }
-        var validated = validate(request, null);
+        String type = notBlank(request.type()) ? request.type().strip() : LiteLlmA2AProviderClient.TYPE;
+        if (!TYPES.contains(type)) {
+            throw badRequest("Type must be one of " + String.join(", ", TYPES));
+        }
+        var validated = validate(request, type, null);
         Instant now = clock.instant();
-        store.insert(new A2AServiceStore.StoredService(id, LiteLlmA2AProviderClient.TYPE, validated.name(),
+        store.insert(new A2AServiceStore.StoredService(id, type, validated.name(),
                 validated.baseUrl(), validated.publicUrl(), validated.apiKeyEncrypted(), validated.tokenUrl(),
                 validated.clientId(), validated.clientSecretEncrypted(), actor, now, actor, now));
         reload();
@@ -106,7 +112,10 @@ public class A2AServices {
         if (request.id() != null && !request.id().isBlank() && !request.id().trim().equals(id)) {
             throw badRequest("The id of an A2A service cannot be changed");
         }
-        var validated = validate(request, existing);
+        if (notBlank(request.type()) && !request.type().strip().equals(existing.type())) {
+            throw badRequest("The type of an A2A service cannot be changed");
+        }
+        var validated = validate(request, existing.type(), existing);
         store.update(new A2AServiceStore.StoredService(id, existing.type(), validated.name(), validated.baseUrl(),
                 validated.publicUrl(), validated.apiKeyEncrypted(), validated.tokenUrl(), validated.clientId(),
                 validated.clientSecretEncrypted(), existing.createdBy(), existing.createdAt(), actor, clock.instant()));
@@ -133,7 +142,7 @@ public class A2AServices {
                              String clientId, String clientSecretEncrypted) {
     }
 
-    private Validated validate(A2AServiceRequest request, A2AServiceStore.StoredService existing) {
+    private Validated validate(A2AServiceRequest request, String type, A2AServiceStore.StoredService existing) {
         String name = request.name() == null ? "" : request.name().strip();
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH || name.chars().anyMatch(Character::isISOControl)) {
             throw badRequest("Name is required (at most " + MAX_NAME_LENGTH + " characters)");
@@ -145,7 +154,12 @@ public class A2AServices {
         String publicUrl = url(request.publicUrl(), "Public URL");
 
         String apiKey;
-        if (notBlank(request.apiKey())) {
+        if (AgentRuntimeA2AProviderClient.TYPE.equals(type)) {
+            if (notBlank(request.apiKey())) {
+                throw badRequest("An agent runtime has no API key; use a caller identity");
+            }
+            apiKey = null;
+        } else if (notBlank(request.apiKey())) {
             apiKey = secrets.encrypt(secret(request.apiKey(), "API key"));
         } else if (existing != null) {
             apiKey = existing.apiKeyEncrypted();
@@ -218,25 +232,31 @@ public class A2AServices {
         clients.replaceAdded(store.list().stream().map(this::toProvider).toList());
     }
 
-    /** Fail closed: when a secret cannot be decrypted the client gets no API key and is NOT_CONFIGURED. */
+    /** Fail closed: when a secret cannot be decrypted the client gets no address and is NOT_CONFIGURED. */
     private A2AProvidersProperties.Provider toProvider(A2AServiceStore.StoredService s) {
         var provider = new A2AProvidersProperties.Provider();
         provider.setType(s.type());
         provider.setId(s.id());
         provider.setName(s.name());
-        provider.setBaseUrl(s.baseUrl());
         provider.setPublicUrl(s.publicUrl());
-        var apiKey = secrets.decrypt(s.apiKeyEncrypted());
-        var clientSecret = s.callerClientSecretEncrypted() == null ? java.util.Optional.<String>empty()
-                : secrets.decrypt(s.callerClientSecretEncrypted());
-        boolean usable = apiKey.isPresent() && (s.callerClientSecretEncrypted() == null || clientSecret.isPresent());
-        provider.setApiKey(usable ? apiKey.get() : null);
-        if (usable && s.callerTokenUrl() != null) {
+        var apiKey = decrypt(s.apiKeyEncrypted());
+        var clientSecret = decrypt(s.callerClientSecretEncrypted());
+        if (apiKey.isEmpty() && s.apiKeyEncrypted() != null
+                || clientSecret.isEmpty() && s.callerClientSecretEncrypted() != null) {
+            return provider;
+        }
+        provider.setBaseUrl(s.baseUrl());
+        provider.setApiKey(apiKey.orElse(null));
+        if (s.callerTokenUrl() != null) {
             provider.getCallerAuth().setTokenUrl(s.callerTokenUrl());
             provider.getCallerAuth().setClientId(s.callerClientId());
             provider.getCallerAuth().setClientSecret(clientSecret.get());
         }
         return provider;
+    }
+
+    private java.util.Optional<String> decrypt(String encrypted) {
+        return encrypted == null ? java.util.Optional.empty() : secrets.decrypt(encrypted);
     }
 
     private A2AServiceDto toDto(A2AServiceStore.StoredService s) {
@@ -254,7 +274,7 @@ public class A2AServices {
             return copy(dto, "NOT_CONFIGURED", "Its secrets cannot be read: A2A service encryption is not configured", null);
         }
         if (!client.get().configured() && "DASHBOARD".equals(dto.source())) {
-            return copy(dto, "NOT_CONFIGURED", "Its secrets cannot be decrypted; enter the API key and caller secret again", null);
+            return copy(dto, "NOT_CONFIGURED", "Its secrets cannot be decrypted; enter them again", null);
         }
         var listing = client.get().listAgents();
         if (listing.status() == A2AProviderClient.Status.OK) {

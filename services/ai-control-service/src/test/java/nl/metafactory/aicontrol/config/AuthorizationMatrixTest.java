@@ -234,11 +234,23 @@ class AuthorizationMatrixTest {
             e(GET, "/api/a2a-services", VIEWER),
             e(POST, "/api/a2a-services", ADMIN),
             e(PUT, "/api/a2a-services/{id}", ADMIN),
-            e(DELETE, "/api/a2a-services/{id}", ADMIN));
+            e(DELETE, "/api/a2a-services/{id}", ADMIN),
+            // agent runtimes
+            e(GET, "/api/agent-runtimes", VIEWER),
+            e(DELETE, "/api/agent-runtimes/{id}", ADMIN),
+            e(GET, "/api/agent-runtimes/{id}/management/**", VIEWER),
+            e(POST, "/api/agent-runtimes/{id}/management/**", ADMIN),
+            e(PUT, "/api/agent-runtimes/{id}/management/**", ADMIN),
+            e(DELETE, "/api/agent-runtimes/{id}/management/**", ADMIN));
+
+    /** Routes open to everyone, without a token. */
+    static final List<Endpoint> PUBLIC_ENDPOINTS = List.of(
+            e(GET, "/api/agent-runtimes/{id}/ui/**", null));
 
     /** Requests no rule maps: denied for everyone, admin included. */
     static final List<Endpoint> UNMAPPED = List.of(
             e(GET, "/api/not-a-route", null),
+            e(POST, "/api/agent-runtimes/{id}/ui/index.html", null),
             e(GET, "/api/projects/{id}/not-a-route", null),
             e(POST, "/api/projects/{id}/not-a-route", null),
             e(PUT, "/api/agent-runs/{runId}", null),
@@ -342,6 +354,12 @@ class AuthorizationMatrixTest {
     @MethodSource("allEndpoints")
     void unauthenticatedRequestsAreRejectedWith401(Endpoint endpoint) throws Exception {
         mockMvc.perform(call(endpoint)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theFrontendFilesOfARuntimeArePublic() throws Exception {
+        mockMvc.perform(request(GET, "/api/agent-runtimes/main/ui/mf-manifest.json")).andExpect(status().isOk());
+        mockMvc.perform(request(GET, "/api/agent-runtimes/main/ui/assets/a.js")).andExpect(status().isOk());
     }
 
     @Test
