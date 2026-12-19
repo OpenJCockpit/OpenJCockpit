@@ -71,6 +71,7 @@ public class A2AProviderClients {
         for (var provider : providers) {
             A2AProviderClient client = switch (provider.getType() == null ? "" : provider.getType()) {
                 case LiteLlmA2AProviderClient.TYPE -> new LiteLlmA2AProviderClient(provider, callerIdentity);
+                case AgentRuntimeA2AProviderClient.TYPE -> new AgentRuntimeA2AProviderClient(provider, callerIdentity);
                 default -> throw new IllegalStateException("Unsupported A2A provider type: " + provider.getType());
             };
             if (!ids.add(client.id())) {

@@ -36,12 +36,13 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import static nl.metafactory.common.security.OpenJCockpitRoles.ADMIN;
 import static nl.metafactory.common.security.OpenJCockpitRoles.APPROVER;
 import static nl.metafactory.common.security.OpenJCockpitRoles.OPERATOR;
+import static nl.metafactory.common.security.OpenJCockpitRoles.VIEWER;
 
 /**
  * Defence-in-depth authorisation of embabel-agent-service. ai-control-service relays the signed-in user's
  * token, so human requests carry their Keycloak realm roles ({@link OpenJCockpitRoles}) here too, and the
  * mutations that matter most are re-checked: deciding an approval gate needs approver, changing or running
- * workflows needs operator, and OPA / A2A configuration needs admin. Two service identities are recognised:
+ * workflows needs operator, and OPA / A2A configuration and the files of an agent runtime need admin. Two service identities are recognised:
  * the spec-queue runner ({@link #SPEC_QUEUE_RUNNER}, limited to a fixed route list) and ai-control-service's
  * own client ({@link #AI_CONTROL_SERVICE}, by {@code azp}), which may start and stop the workflow runs of
  * git-workspace jobs. {@code /internal/**} is authorised by {@code azp} in its controllers. Remaining
@@ -108,6 +109,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/a2a-services").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.PUT, "/api/a2a-services/*").hasRole(ADMIN)
                 .requestMatchers(HttpMethod.DELETE, "/api/a2a-services/*").hasRole(ADMIN)
+                // Agent runtimes: the frontend's static files are public, its API reads need viewer, changes admin.
+                .requestMatchers(HttpMethod.GET, "/api/agent-runtimes/*/ui/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/agent-runtimes", "/api/agent-runtimes/*/management/**").hasRole(VIEWER)
+                .requestMatchers("/api/agent-runtimes/**").hasRole(ADMIN)
                 .anyRequest().access(HUMAN_ONLY));
     }
 

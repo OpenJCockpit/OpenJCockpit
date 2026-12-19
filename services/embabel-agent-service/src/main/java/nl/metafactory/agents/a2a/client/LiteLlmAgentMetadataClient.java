@@ -84,6 +84,10 @@ public class LiteLlmAgentMetadataClient {
         if (id == null || name == null || card == null || !card.isObject()) {
             return Result.of(SourceStatus.INVALID, "agent payload lacks agent_id, agent_name or agent_card_params");
         }
+        return parseCard(id, name, card);
+    }
+
+    static Result parseCard(String id, String name, JsonNode card) {
         String protocol = text(card, "protocolVersion");
         String url = text(card, "url");
         if (url == null || protocol == null) {

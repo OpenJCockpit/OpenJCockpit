@@ -32,6 +32,9 @@ public final class AgentRuntimeApi {
     /** Agent service: policy decision (OPA, audited) for one tool call ({@link ToolInvocationDecision}). */
     public static final String TOOL_INVOCATION_DECISIONS = MANAGEMENT + "/tool-invocation-decisions";
 
+    /** Agent service: a runtime reports itself ({@link AgentRuntimeRegistration}, PUT); repeatable. */
+    public static final String RUNTIME_REGISTRATION = MANAGEMENT + "/runtimes/{runtimeId}";
+
     /**
      * Header carrying a workflow run id to an agent (A2A: forwarded by LiteLLM as
      * {@code x-a2a-<agent>-x-openjcockpit-workflow-run}). Only a run id travels; the runtime asks the agent

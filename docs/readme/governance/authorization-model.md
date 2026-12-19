@@ -98,6 +98,10 @@ account linked to the project).
 | GET | `/api/skills-marketplaces`, `/api/skill-catalog`, `/api/a2a-services` | viewer |
 | POST | `/api/skills-marketplaces`, `/api/a2a-services` | admin |
 | PUT, DELETE | `/api/skills-marketplaces/{id}`, `/api/a2a-services/{id}` | admin |
+| GET | `/api/agent-runtimes`, `/api/agent-runtimes/{id}/management/**` | viewer |
+| POST, PUT, DELETE | `/api/agent-runtimes/{id}/management/**` | admin |
+| DELETE | `/api/agent-runtimes/{id}` (only while the runtime is down) | admin |
+| GET | `/api/agent-runtimes/{id}/ui/**` (the frontend of a runtime: code, no data) | public |
 | anything else | | **denied** (403, or 401 without a token) |
 
 The tests pin this matrix in
@@ -108,6 +112,10 @@ longer exists.
 
 **Adding an endpoint:** add a matcher to `SecurityConfig.authorizationRules` with the least role, add the
 row to `AuthorizationMatrixTest.ENDPOINTS` and to this table. Until then the endpoint answers 403.
+
+**Agent runtimes.** Only the runtime's service identity can register a runtime. From then on the platform relays to the
+registered address: the user's own token goes along on `/management/**`, and the code under `/ui/**` runs in the
+dashboard with the user's session. Whoever holds the client secret of `openjcockpit-agent-runtime` is trusted with both.
 
 ## Service identities
 

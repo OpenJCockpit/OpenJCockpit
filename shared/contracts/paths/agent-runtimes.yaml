@@ -1,0 +1,51 @@
+# Agent runtimes that reported themselves to the agent service (dashboard -> Runtime Management).
+# Not described here, because each runtime serves its own version of them:
+#   GET  /api/agent-runtimes/{id}/ui/**          the runtime's management frontend (public static files)
+#   *    /api/agent-runtimes/{id}/management/**  the runtime's management API
+agentRuntimesCollection:
+  get:
+    tags:
+      - AgentRuntimes
+    operationId: listAgentRuntimes
+    summary: Registered agent runtimes with the outcome of their last heartbeat
+    responses:
+      '200':
+        description: Agent runtimes
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '../schemas/agent-runtime.yaml#/AgentRuntimeDto'
+      '502':
+        description: The agent service could not be reached
+
+agentRuntimeById:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  delete:
+    tags:
+      - AgentRuntimes
+    operationId: deleteAgentRuntime
+    summary: Remove a runtime that is down from the list; it is listed again when it registers again
+    responses:
+      '204':
+        description: Agent runtime removed
+      '404':
+        description: No agent runtime with this id
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '409':
+        description: The runtime is up
+        content:
+          application/json:
+            schema:
+              $ref: '../schemas/common.yaml#/ApiErrorResponse'
+      '502':
+        description: The agent service could not be reached

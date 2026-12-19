@@ -50,7 +50,7 @@ class A2AServiceControllerTest {
         when(client.createA2AService(any())).thenReturn(service());
         mockMvc.perform(post("/api/a2a-services").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.editable").value(true));
-        verify(client).createA2AService(new A2AServiceRequest("acme", "Acme", "https://gw.example", null, "sk", null, null, null));
+        verify(client).createA2AService(new A2AServiceRequest("acme", null, "Acme", "https://gw.example", null, "sk", null, null, null));
 
         when(client.updateA2AService(eq("acme"), any())).thenReturn(service());
         mockMvc.perform(put("/api/a2a-services/acme").contentType(MediaType.APPLICATION_JSON).content(BODY))

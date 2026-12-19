@@ -6,10 +6,12 @@ import nl.metafactory.common.agentdefinition.AgentMarkdownParser;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** The service's side of the boundary to embabel-agent-runtime, plus the data it serves to the runtime. */
 @Configuration
+@EnableScheduling
 public class AgentRuntimeConfiguration {
 
     @Bean

@@ -1,4 +1,4 @@
-# An A2A service (LiteLLM-compatible A2A gateway). source: CONFIGURATION (read-only) or DASHBOARD.
+# An A2A service: a LiteLLM-compatible A2A gateway (type litellm) or an agent runtime (type agent-runtime). source: CONFIGURATION (read-only) or DASHBOARD.
 # status: OK, NOT_CONFIGURED, UNAVAILABLE, UNAUTHORIZED, INVALID; agentCount is set when OK.
 A2AServiceDto:
   type: object
@@ -60,7 +60,7 @@ A2AServiceDto:
       format: date-time
       nullable: true
 
-# id is required on create and cannot change. Blank apiKey/callerClientSecret on update keep the
+# id is required on create; id and type (default litellm) cannot change. An agent-runtime has no apiKey. Blank apiKey/callerClientSecret on update keep the
 # stored secret; blank callerTokenUrl and callerClientId remove the caller identity.
 A2AServiceRequest:
   type: object
@@ -70,6 +70,11 @@ A2AServiceRequest:
   properties:
     id:
       type: string
+    type:
+      type: string
+      enum:
+        - litellm
+        - agent-runtime
     name:
       type: string
     baseUrl:

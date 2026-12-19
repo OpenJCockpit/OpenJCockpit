@@ -49,7 +49,7 @@ class EmbabelAgentClientA2AServicesTest {
         });
         assertThat(server.takeRequest().getPath()).isEqualTo("/api/a2a-services");
 
-        var request = new A2AServiceRequest("acme", "Acme", "https://gw.example", null, "sk-secret", null, null, null);
+        var request = new A2AServiceRequest("acme", null, "Acme", "https://gw.example", null, "sk-secret", null, null, null);
         respond(201, SERVICE);
         assertThat(client.createA2AService(request).editable()).isTrue();
         var post = server.takeRequest();
@@ -78,7 +78,7 @@ class EmbabelAgentClientA2AServicesTest {
                     });
         }
         respond(500, "{\"message\":\"internal detail\"}");
-        assertThatThrownBy(() -> client.createA2AService(new A2AServiceRequest("a", "b", "c", null, null, null, null, null)))
+        assertThatThrownBy(() -> client.createA2AService(new A2AServiceRequest("a", null, "b", "c", null, null, null, null, null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
                     assertThat(e.getReason()).doesNotContain("internal detail");

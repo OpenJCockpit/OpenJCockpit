@@ -77,6 +77,7 @@ class AuthorizationMatrixTest {
     private static final Set<String> APPROVERS = Set.of(APPROVER, ADMIN);
     private static final Set<String> OPERATORS = Set.of(OPERATOR, ADMIN);
     private static final Set<String> ADMINS = Set.of(ADMIN);
+    private static final Set<String> VIEWERS = Set.of(VIEWER, OPERATOR, APPROVER, ADMIN);
 
     record Endpoint(HttpMethod method, String path, Set<String> allowed) {
         @Override
@@ -143,7 +144,15 @@ class AuthorizationMatrixTest {
             e(PUT, "/api/opa-config", ADMINS),
             e(POST, "/api/a2a-services", ADMINS),
             e(PUT, "/api/a2a-services/x", ADMINS),
-            e(DELETE, "/api/a2a-services/x", ADMINS));
+            e(DELETE, "/api/a2a-services/x", ADMINS),
+            // agent runtimes
+            e(GET, "/api/agent-runtimes", VIEWERS),
+            e(DELETE, "/api/agent-runtimes/x", ADMINS),
+            e(GET, "/api/agent-runtimes/x/management/definitions/agents", VIEWERS),
+            e(POST, "/api/agent-runtimes/x/management/definitions/agents", ADMINS),
+            e(PUT, "/api/agent-runtimes/x/management/definitions/agents/a", ADMINS),
+            e(DELETE, "/api/agent-runtimes/x/management/definitions/agents/a", ADMINS),
+            e(POST, "/api/agent-runtimes/x/ui/a", ADMINS));
 
     @Configuration
     @EnableWebMvc
@@ -238,6 +247,11 @@ class AuthorizationMatrixTest {
 
     static Stream<Endpoint> endpoints() {
         return ENDPOINTS.stream();
+    }
+
+    @Test
+    void theFrontendFilesOfARuntimeArePublic() throws Exception {
+        mockMvc.perform(request(GET, "/api/agent-runtimes/x/ui/mf-manifest.json")).andExpect(status().isOk());
     }
 
     @Test

@@ -19,6 +19,7 @@ And who needs to reach the runtime:
 | Caller | Setting | Notes |
 | --- | --- | --- |
 | `embabel-agent-service` | `EMBABEL_AGENT_RUNTIME_BASE_URL` (+ its client `openjcockpit-agent-service`) | runs `local:` agents and drafts |
+| `embabel-agent-service` | `RUNTIME_BASE_URL` (set on the runtime, with a unique `RUNTIME_ID` and a `RUNTIME_NAME`) | the runtime registers this address; used for the heartbeat and Runtime Management in the dashboard |
 | LiteLLM A2A gateway | `agents[].agent_card_params.url` in `infrastructure/litellm/config.yaml` | must equal `A2A_PUBLIC_BASE_URL/a2a/<agent>` |
 | A2A clients | `A2A_PUBLIC_BASE_URL` (advertised in Agent Cards) | runtime's own public address |
 
@@ -38,6 +39,8 @@ And who needs to reach the runtime:
      -e LITELLM_PROXY_URL=https://llm-gateway.example.com \
      -e LITELLM_VIRTUAL_KEY=<from your secret store> \
      -e A2A_PUBLIC_BASE_URL=https://agents.example.com \
+     -e RUNTIME_ID=main -e RUNTIME_NAME="Agent runtime" \
+     -e RUNTIME_BASE_URL=https://agents.example.com \
      openjcockpit/embabel-agent-runtime:<tag>
    ```
 
@@ -46,7 +49,7 @@ And who needs to reach the runtime:
    explicitly.
 
 2. **Terminate TLS** in front of the runtime (reverse proxy or load balancer) at `https://agents.example.com`.
-   Expose `/a2a/**`, `/internal/v1/**` and `/actuator/health/**` only; the runtime authenticates every
+   Expose `/a2a/**`, `/internal/v1/**`, `/actuator/health/**`, `/management-ui/**` and `/api/management/**` only; the runtime authenticates every
    request itself, but nothing else needs to be public.
 
 3. **Point the agent service at it**: `EMBABEL_AGENT_RUNTIME_BASE_URL=https://agents.example.com`, and make

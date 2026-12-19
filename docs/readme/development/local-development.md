@@ -144,6 +144,9 @@ git clone https://github.com/OpenJCockpit/OpenJCockpit-Agent-Runtime.git ../Open
 docker compose -f docker-compose.yml -f docker-compose.agent-definitions.yml up -d
 ```
 
+To edit them in the dashboard (Runtime Management), use `docker-compose.agent-definitions-edit.yml` instead: the same
+mount, but writable, so an administrator's change lands in that checkout (or in `AGENT_DEFINITIONS_DIR`).
+
 To run one of them on the host against the rest of the stack, point it at the other by URL:
 
 ```bash
