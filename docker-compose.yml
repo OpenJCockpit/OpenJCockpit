@@ -11,6 +11,8 @@ x-litellm-agent-service-key: &litellm-agent-service-key ${LITELLM_AGENT_SERVICE_
 # embabel-agent-service -> embabel-agent-runtime (run agents, drafts) and back (bindings, run scopes, policy).
 x-agent-service-client-secret: &agent-service-client-secret ${AGENT_SERVICE_CLIENT_SECRET:-openjcockpit-agent-service-local-secret}
 x-agent-runtime-client-secret: &agent-runtime-client-secret ${AGENT_RUNTIME_CLIENT_SECRET:-openjcockpit-agent-runtime-local-secret}
+# OpenJControlTower -> ai-control-service (enqueue dispatched specs); seeded by local-seed as client openjcontroltower-service.
+x-controltower-client-secret: &controltower-client-secret ${CONTROLTOWER_CLIENT_SECRET:-openjcontroltower-service-local-secret}
 # The one A2A client of the LiteLLM provider (seeded by local-seed): LiteLLM key + Keycloak client
 # secret (client openjcockpit-a2a issues the JWT, with tenant_id=local, that embabel requires).
 x-litellm-a2a-key: &litellm-a2a-key ${LITELLM_A2A_KEY:-sk-openjcockpit-a2a-local}
@@ -29,25 +31,22 @@ x-a2a-service-encryption-salt: &a2a-service-encryption-salt ${A2A_SERVICE_ENCRYP
 x-spec-queue-runner-secret: &spec-queue-runner-secret ${SPEC_QUEUE_RUNNER_TOKEN_SECRET:-local-only-spec-queue-runner-secret-CHANGE-ME-outside-local}
 services:
   postgres:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: ${POSTGRES_IMAGE:-postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f}
     container_name: openjcockpit-postgres
     restart: unless-stopped
-    # A named volume, so the data survives `docker compose down` (an anonymous one is replaced by an empty volume
-    # when the container is recreated). The postgres:18+ images keep data in /var/lib/postgresql/<major>/docker; a
-    # major-version bump of the image still needs a dump and restore.
-    volumes:
-      - postgres-data:/var/lib/postgresql
     environment:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak
       POSTGRES_PASSWORD: keycloak
+    volumes:
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
       interval: 10s
       timeout: 5s
       retries: 10
   postgres-init:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: ${POSTGRES_IMAGE:-postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f}
     depends_on:
       postgres:
         condition: service_healthy
@@ -252,6 +251,7 @@ services:
       LITELLM_AGENT_SERVICE_KEY: *litellm-agent-service-key
       AGENT_SERVICE_CLIENT_SECRET: *agent-service-client-secret
       AGENT_RUNTIME_CLIENT_SECRET: *agent-runtime-client-secret
+      CONTROLTOWER_CLIENT_SECRET: *controltower-client-secret
     volumes:
       - ./infrastructure/local-seed:/local-seed:ro
     entrypoint: ["/bin/sh", "/local-seed/seed-local.sh"]
@@ -568,7 +568,9 @@ services:
       - ./infrastructure/opa/policies:/policies:ro
 
 volumes:
-  postgres-data:
+  pgdata:
+    name: ${POSTGRES_DATA_VOLUME:-openjcockpit-postgres19-data}
+    external: ${POSTGRES_DATA_VOLUME_EXTERNAL:-false}
   workflow-workspaces:
   workflow-definitions:
   git-mcp-workspaces:
