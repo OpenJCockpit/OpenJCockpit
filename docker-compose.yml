@@ -385,6 +385,8 @@ services:
       SPRING_PROFILES_ACTIVE: local
       # The execution plane and this service's identity towards it (client openjcockpit-agent-service).
       EMBABEL_AGENT_RUNTIME_BASE_URL: ${EMBABEL_AGENT_RUNTIME_BASE_URL:-http://embabel-agent-runtime:8082}
+      AGENT_RUNTIME_HEARTBEAT_INTERVAL: ${AGENT_RUNTIME_HEARTBEAT_INTERVAL:-10s}
+      AGENT_RUNTIME_HEARTBEAT_TIMEOUT: ${AGENT_RUNTIME_HEARTBEAT_TIMEOUT:-3s}
       AGENT_SERVICE_CLIENT_SECRET: *agent-service-client-secret
       # The Keycloak settings; ENABLE_KEYCLOAK=false permits every request without a token
       ENABLE_KEYCLOAK: ${ENABLE_KEYCLOAK:-true}
@@ -481,6 +483,13 @@ services:
       # Address advertised in Agent Cards; LiteLLM forwards to it (infrastructure/litellm/config.yaml).
       A2A_PUBLIC_BASE_URL: ${A2A_PUBLIC_BASE_URL:-http://embabel-agent-runtime:8082}
       AGENT_DEFINITIONS_LOCAL_ROOT: /agent-definitions
+      # How the runtime registers with the agent service, and is listed under Runtime Management in the dashboard.
+      RUNTIME_ID: ${RUNTIME_ID:-main}
+      RUNTIME_NAME: ${RUNTIME_NAME:-Agent runtime}
+      RUNTIME_BASE_URL: ${RUNTIME_BASE_URL:-http://embabel-agent-runtime:8082}
+      # Encrypts secrets entered in Runtime Management (openssl rand -base64 32). Blank: a secret there can only refer
+      # to an environment variable of this container, such as OPENAI_API_KEY.
+      OPENJCOCKPIT_SECRETS_KEY: ${OPENJCOCKPIT_SECRETS_KEY:-}
     # Required so the container can resolve the host on Linux Docker (where host.docker.internal is not
     # built in). Host access is granted to exactly two services -- litellm, because it is the component that
     # calls the host Ollama daemon, and embabel-agent-runtime, because retaining that grant is what makes a
@@ -504,7 +513,8 @@ services:
       local-seed:
         condition: service_completed_successfully
     # The definitions baked into the image are used. To edit them without a new runtime release, add
-    # docker-compose.agent-definitions.yml (mounts them from an OpenJCockpit-Agent-Runtime checkout).
+    # docker-compose.agent-definitions.yml (mounts them from an OpenJCockpit-Agent-Runtime checkout), or
+    # docker-compose.agent-definitions-edit.yml to edit them in the dashboard.
 
   # Separate MCP server that exposes the git integration as tools (checkout, create branch,
   # pull, read/write files, commit, push). Registered with LiteLLM (infrastructure/litellm/config.yaml,

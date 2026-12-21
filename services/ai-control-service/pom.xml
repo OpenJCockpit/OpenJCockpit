@@ -297,6 +297,7 @@
                                 <importMapping>PolicyDecisionAuditEntryDto=nl.metafactory.common.policy.PolicyDecisionAuditEntry</importMapping>
                                 <importMapping>OpaConfigDto=nl.metafactory.aicontrol.client.OpaConfigDto</importMapping>
                                 <importMapping>OpaConfigRequestDto=nl.metafactory.aicontrol.client.OpaConfigRequestDto</importMapping>
+                                <importMapping>AgentRuntimeDto=nl.metafactory.aicontrol.client.AgentRuntimeDto</importMapping>
                                 <importMapping>A2AServiceDto=nl.metafactory.aicontrol.client.A2AServiceDto</importMapping>
                                 <importMapping>A2AServiceRequest=nl.metafactory.aicontrol.client.A2AServiceRequest</importMapping>
                                 <importMapping>SkillsMarketplaceConnectionDto=nl.metafactory.aicontrol.model.SkillsMarketplaceConnectionDto</importMapping>
@@ -434,6 +435,7 @@
                                 <schemaMapping>PolicyDecisionAuditEntryDto=nl.metafactory.common.policy.PolicyDecisionAuditEntry</schemaMapping>
                                 <schemaMapping>OpaConfigDto=nl.metafactory.aicontrol.client.OpaConfigDto</schemaMapping>
                                 <schemaMapping>OpaConfigRequestDto=nl.metafactory.aicontrol.client.OpaConfigRequestDto</schemaMapping>
+                                <schemaMapping>AgentRuntimeDto=nl.metafactory.aicontrol.client.AgentRuntimeDto</schemaMapping>
                                 <schemaMapping>A2AServiceDto=nl.metafactory.aicontrol.client.A2AServiceDto</schemaMapping>
                                 <schemaMapping>A2AServiceRequest=nl.metafactory.aicontrol.client.A2AServiceRequest</schemaMapping>
                                 <schemaMapping>SkillsMarketplaceConnectionDto=nl.metafactory.aicontrol.model.SkillsMarketplaceConnectionDto</schemaMapping>

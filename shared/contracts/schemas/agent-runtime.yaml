@@ -1,0 +1,25 @@
+# A registered agent runtime. status is DOWN from the first heartbeat it does not answer.
+AgentRuntimeDto:
+  type: object
+  required:
+    - id
+    - name
+    - status
+    - registeredAt
+    - lastHeartbeatAt
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    status:
+      type: string
+      enum:
+        - UP
+        - DOWN
+    registeredAt:
+      type: string
+      format: date-time
+    lastHeartbeatAt:
+      type: string
+      format: date-time

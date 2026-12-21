@@ -18,7 +18,7 @@ class A2AServiceControllerTest {
 
     final A2AServices services = mock(A2AServices.class);
     final A2AServiceController controller = new A2AServiceController(services);
-    final A2AServiceRequest request = new A2AServiceRequest("acme", "Acme", "https://gw.example", null, "k", null, null, null);
+    final A2AServiceRequest request = new A2AServiceRequest("acme", null, "Acme", "https://gw.example", null, "k", null, null, null);
 
     static Jwt jwt(String subject) {
         var builder = Jwt.withTokenValue("t").header("alg", "none").issuedAt(Instant.now()).claim("azp", "openjcockpit");
@@ -49,7 +49,7 @@ class A2AServiceControllerTest {
 
     @Test
     void requestsNeverRenderSecrets() {
-        var r = new A2AServiceRequest("acme", "Acme", "https://gw.example", null, "sk-secret", "https://idp/token",
+        var r = new A2AServiceRequest("acme", null, "Acme", "https://gw.example", null, "sk-secret", "https://idp/token",
                 "client", "client-secret");
         assertThat(r.toString()).doesNotContain("sk-secret").doesNotContain("client-secret\"").contains("***");
         assertThat(r.toString()).doesNotContain("=client-secret");

@@ -2,6 +2,7 @@ package nl.metafactory.agents.a2a.services;
 
 import nl.metafactory.agents.a2a.client.A2AProviderClients;
 import nl.metafactory.agents.a2a.client.A2AProvidersProperties;
+import nl.metafactory.agents.a2a.client.AgentRuntimeA2AProviderClient;
 import nl.metafactory.agents.workflow.agents.JdbcWorkflowAgentLinks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,12 +55,12 @@ class A2AServicesTest {
     }
 
     static A2AServiceRequest request(String id, String apiKey) {
-        return new A2AServiceRequest(id, "Acme gateway", GATEWAY + "/", "https://a2a.acme.example", apiKey,
+        return new A2AServiceRequest(id, null, "Acme gateway", GATEWAY + "/", "https://a2a.acme.example", apiKey,
                 null, null, null);
     }
 
     static A2AServiceRequest withCaller(A2AServiceRequest r, String tokenUrl, String clientId, String secret) {
-        return new A2AServiceRequest(r.id(), r.name(), r.baseUrl(), r.publicUrl(), r.apiKey(), tokenUrl, clientId, secret);
+        return new A2AServiceRequest(r.id(), r.type(), r.name(), r.baseUrl(), r.publicUrl(), r.apiKey(), tokenUrl, clientId, secret);
     }
 
     static HttpStatus status(Throwable e) {
@@ -113,18 +114,46 @@ class A2AServicesTest {
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
     }
 
+    static A2AServiceRequest runtime(String type, String apiKey) {
+        return new A2AServiceRequest("main", type, "Main runtime", GATEWAY, null, apiKey,
+                "https://idp.example/token", "openjcockpit-a2a", "s3cret");
+    }
+
+    @Test
+    void anAgentRuntimeIsAddedWithoutAnApiKey() {
+        var created = services.create(runtime("agent-runtime", null), "u");
+        assertThat(created.type()).isEqualTo("agent-runtime");
+        assertThat(created.hasApiKey()).isFalse();
+        assertThat(created.status()).isEqualTo("UNAVAILABLE");
+        assertThat(clients.find("main")).get().isInstanceOf(AgentRuntimeA2AProviderClient.class)
+                .satisfies(client -> assertThat(client.configured()).isTrue());
+
+        assertThat(services.update("main", runtime("agent-runtime", ""), "u").type()).isEqualTo("agent-runtime");
+        assertThat(services.update("main", runtime(null, null), "u").type()).isEqualTo("agent-runtime");
+        assertThatThrownBy(() -> services.update("main", runtime("litellm", "sk"), "u"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST)).hasMessageContaining("type");
+        assertThatThrownBy(() -> services.update("main", runtime(null, "sk"), "u"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST)).hasMessageContaining("API key");
+        assertThatThrownBy(() -> services.create(new A2AServiceRequest("second", "other", "Second", GATEWAY, null, null,
+                null, null, null), "u"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST)).hasMessageContaining("agent-runtime");
+
+        services(new A2AServiceSecrets("another-secret-of-enough-length", SALT)).load();
+        assertThat(clients.find("main").orElseThrow().configured()).as("its client secret cannot be read").isFalse();
+    }
+
     @Test
     void invalidInputIsRejected() {
         for (var bad : List.of(
                 request("Acme", "k"), request("a", "k"), request("local", "k"), request("acme--gw", "k"),
                 request("acme", ""),
-                new A2AServiceRequest("acme", " ", GATEWAY, null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", null, null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", "ftp://gw.example", null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", "https://user:pw@gw.example", null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", "https://gw.example?key=1", null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", "gw.example", null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", GATEWAY, "javascript:alert(1)", "k", null, null, null),
+                new A2AServiceRequest("acme", null, " ", GATEWAY, null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", null, null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", "ftp://gw.example", null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", "https://user:pw@gw.example", null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", "https://gw.example?key=1", null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", "gw.example", null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", GATEWAY, "javascript:alert(1)", "k", null, null, null),
                 withCaller(request("acme", "k"), "https://idp.example/token", null, "s"),
                 withCaller(request("acme", "k"), null, "client", "s"),
                 withCaller(request("acme", "k"), null, null, "s"),
@@ -141,7 +170,7 @@ class A2AServicesTest {
         services.create(withCaller(request("acme", "sk-1"), "https://idp.example/token", "client", "secret-1"), "creator");
         String key = jdbc.sql("SELECT api_key_encrypted FROM a2a_services").query(String.class).single();
 
-        var updated = services.update("acme", withCaller(new A2AServiceRequest(null, "Acme renamed", "https://gw2.example",
+        var updated = services.update("acme", withCaller(new A2AServiceRequest(null, null, "Acme renamed", "https://gw2.example",
                 null, "", null, null, null), "https://idp.example/token", "client", ""), "editor");
         assertThat(updated.name()).isEqualTo("Acme renamed");
         assertThat(updated.hasCallerClientSecret()).isTrue();
@@ -213,8 +242,8 @@ class A2AServicesTest {
     @Test
     void malformedUrlsClientIdsAndSecretsAreRejected() {
         for (var bad : List.of(
-                new A2AServiceRequest("acme", "Acme", "http://gw example", null, "k", null, null, null),
-                new A2AServiceRequest("acme", "Acme", GATEWAY, null, "sk\u0001", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", "http://gw example", null, "k", null, null, null),
+                new A2AServiceRequest("acme", null, "Acme", GATEWAY, null, "sk\u0001", null, null, null),
                 withCaller(request("acme", "k"), "https://idp.example/token", "bad client", "s"))) {
             assertThatThrownBy(() -> services.create(bad, "u")).as(bad.toString())
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));

@@ -9,9 +9,9 @@ name: E2E CI
 #                long-running UI flows that remain informational).
 #
 # The Playwright suite and the dashboard live in the OpenJCockpit-frontend repository, which is checked out
-# next to this one (into .frontend/) and pointed at this repository's reduced stack (postgres, keycloak,
-# ai-control-service) through OJC_BACKEND_DIR. The frontend repository runs the same suite against its own
-# changes (its e2e-ci.yml checks this repository out).
+# next to this one (into .frontend/; the branch of the same name while it exists there, otherwise main) and
+# pointed at this repository's reduced stack (postgres, keycloak, ai-control-service) through OJC_BACKEND_DIR.
+# The frontend repository runs the same suite against its own changes (its e2e-ci.yml checks this repository out).
 #
 # No artefacts are uploaded: Playwright traces and storage state contain live bearer tokens and Keycloak
 # session cookies for the seeded e2e identity (e2e/README.md in the frontend repository).
@@ -24,7 +24,28 @@ permissions:
   contents: read
 
 jobs:
+  # The OpenJCockpit-frontend branch to build against: the branch of the same name while it exists there,
+  # so changes made in both repositories build together before either is merged, otherwise main.
+  frontend-ref:
+    runs-on: ubuntu-latest
+    outputs:
+      ref: ${{ steps.ref.outputs.ref }}
+    steps:
+      - id: ref
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads https://github.com/OpenJCockpit/OpenJCockpit-frontend.git "refs/heads/$BRANCH" >/dev/null; then
+            ref="$BRANCH"
+          else
+            ref=main
+          fi
+          echo "Building against OpenJCockpit-frontend@$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
   e2e:
+    needs: frontend-ref
     name: playwright critical (blocking)
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -37,7 +58,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: OpenJCockpit/OpenJCockpit-frontend
-          ref: ${{ vars.FRONTEND_REF || 'main' }}
+          ref: ${{ needs.frontend-ref.outputs.ref }}
           path: .frontend
           token: ${{ secrets.CROSS_REPO_TOKEN || github.token }}
 

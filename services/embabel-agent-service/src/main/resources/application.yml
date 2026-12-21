@@ -114,6 +114,10 @@ openjcockpit:
     draft-timeout: ${AGENT_RUNTIME_DRAFT_TIMEOUT:10m}
     # the only identity that may read /internal/agent-runtime/v1/** (bindings, run scopes, tool decisions)
     runtime-client-id: ${AGENT_RUNTIME_CLIENT_ID:openjcockpit-agent-runtime}
+    # Runtimes report themselves; from then on their readiness is checked this often, and one that does not answer
+    # in time is shown as down (dashboard -> Runtime Management).
+    heartbeat-interval: ${AGENT_RUNTIME_HEARTBEAT_INTERVAL:10s}
+    heartbeat-timeout: ${AGENT_RUNTIME_HEARTBEAT_TIMEOUT:3s}
   # Runs on a project are bound (via a single-use ticket issued to ai-control) to a workspace of the git MCP
   # server; the per-agent checkpoint commits use it through LiteLLM (the agents' git tools run in the runtime).
   # Blank gateway -> checkpoints report "unavailable".

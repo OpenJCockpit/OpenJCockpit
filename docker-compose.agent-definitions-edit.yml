@@ -1,0 +1,13 @@
+# Opt-in overlay for editing the agent definitions in the dashboard (Runtime Management). Like
+# docker-compose.agent-definitions.yml it mounts them from a checkout of the OpenJCockpit-Agent-Runtime repository, but
+# writable: an administrator's change lands directly in that checkout. Use one of the two, with an explicit second -f:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.agent-definitions-edit.yml up -d
+#
+# AGENT_DEFINITIONS_DIR points to another folder. It must exist, hold agents/ and skills/, and on Linux be writable for
+# UID 10001, the user of the runtime container.
+
+services:
+  embabel-agent-runtime:
+    volumes:
+      - ${AGENT_DEFINITIONS_DIR:-../OpenJCockpit-Agent-Runtime/embabel-agent-runtime/agent-definitions}:/agent-definitions

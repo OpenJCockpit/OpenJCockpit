@@ -44,6 +44,16 @@ class LiteLlmHttpClientTest {
     }
 
     @Test
+    void sendsNoKeyToAnAgentRuntime() throws Exception {
+        server.enqueue(new MockResponse().setBody("[]"));
+        LiteLlmHttpClient.withoutKey(server.url("/").toString(), Duration.ofSeconds(1), Duration.ofMillis(300),
+                () -> java.util.Optional.of("Bearer kc-1")).get("/a2a");
+        var request = server.takeRequest(1, TimeUnit.SECONDS);
+        assertThat(request.getHeader("Authorization")).isEqualTo("Bearer kc-1");
+        assertThat(request.getHeader("x-litellm-api-key")).isNull();
+    }
+
+    @Test
     void sendsTheKeycloakTokenInAuthorizationResolvedPerRequest() throws Exception {
         var tokens = new java.util.ArrayDeque<>(java.util.List.of("Bearer kc-1", "Bearer kc-2"));
         var withToken = new LiteLlmHttpClient(server.url("/").toString(), "sk-test-key", Duration.ofSeconds(1),

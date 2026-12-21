@@ -173,6 +173,11 @@ The `prod` profile does not derive: it requires `KEYCLOAK_ISSUER`, `KEYCLOAK_JWK
 | `EMBABEL_AGENT_SERVICE_BASE_URL` | `http://embabel-agent-service:8081` | `embabel-agent-runtime` | Where bindings, run scopes and tool-call decisions come from. |
 | `AGENT_RUNTIME_TOKEN_URL` | Keycloak token endpoint (local profile) | `embabel-agent-runtime` | Token endpoint of its identity towards the agent service. |
 | `AGENT_RUNTIME_CLIENT_ID` / `AGENT_RUNTIME_CLIENT_SECRET` | `openjcockpit-agent-runtime` / local placeholder | both | The runtime's identity; the agent service only answers it (`openjcockpit.agent-runtime.runtime-client-id`). |
+| `OPENJCOCKPIT_SECRETS_KEY` | _(blank)_ | `embabel-agent-runtime` | Encrypts credentials entered under Runtime Management → Secrets (`openssl rand -base64 32`). Blank: a secret can only refer to an environment variable or file of the runtime. Keep it: without the same key the stored values are lost. |
+| `RUNTIME_ID` / `RUNTIME_NAME` | `main` / `Agent runtime` | `embabel-agent-runtime` | How the runtime is listed under Runtime Management. The id must be unique; a second runtime with the same id replaces the first. |
+| `RUNTIME_BASE_URL` | `http://embabel-agent-runtime:8082` | `embabel-agent-runtime` | Address the runtime registers; the agent service must reach it. Blank: it does not register. |
+| `AGENT_RUNTIME_HEARTBEAT_INTERVAL` / `AGENT_RUNTIME_HEARTBEAT_TIMEOUT` | `10s` / `3s` | `embabel-agent-service` | How often registered runtimes are checked, and how long a check may take before the runtime is reported as down. |
+| `AGENT_DEFINITIONS_DIR` | the runtime checkout's `agent-definitions` | Compose | Folder `docker-compose.agent-definitions-edit.yml` mounts writable. |
 | `A2A_PUBLIC_BASE_URL` | `http://embabel-agent-runtime:8082` | `embabel-agent-runtime` | Base URL advertised in Agent Cards; LiteLLM agent URLs must match. |
 | `LITELLM_VIRTUAL_KEY` | `sk-openjcockpit-embabel-local` | `embabel-agent-runtime` | Model + git MCP key (LiteLLM alias `embabel-agent-runtime`). |
 | `LITELLM_AGENT_SERVICE_KEY` | `sk-openjcockpit-agent-service-local` | `embabel-agent-service` | MCP-only key for checkpoint commits (alias `embabel-agent-service-mcp`). |

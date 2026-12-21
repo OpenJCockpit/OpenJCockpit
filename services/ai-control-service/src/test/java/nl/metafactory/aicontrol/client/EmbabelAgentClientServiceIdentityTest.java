@@ -131,7 +131,7 @@ class EmbabelAgentClientServiceIdentityTest {
         respond(409, "{\"status\":409,\"message\":\"configured services are read-only\"}");
 
         assertThatThrownBy(() -> client.updateA2AService("litellm",
-                new A2AServiceRequest(null, "LiteLLM", "http://litellm:4000", null, null, null, null, null)))
+                new A2AServiceRequest(null, null, "LiteLLM", "http://litellm:4000", null, null, null, null, null)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> {
                     assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
                     assertThat(e.getReason()).isEqualTo("configured services are read-only");

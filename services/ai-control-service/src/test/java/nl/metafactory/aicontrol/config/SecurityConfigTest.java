@@ -154,6 +154,7 @@ class SecurityConfigTest {
             }
         }
         Set<String> matrix = new TreeSet<>();
+        AuthorizationMatrixTest.PUBLIC_ENDPOINTS.forEach(e -> matrix.add(e.method().name() + " " + normalise(e.template())));
         AuthorizationMatrixTest.ENDPOINTS.forEach(e -> matrix.add(e.method().name() + " " + normalise(e.template())));
 
         assertThat(served).isEqualTo(matrix);
