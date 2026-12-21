@@ -29,7 +29,7 @@ x-a2a-service-encryption-salt: &a2a-service-encryption-salt ${A2A_SERVICE_ENCRYP
 x-spec-queue-runner-secret: &spec-queue-runner-secret ${SPEC_QUEUE_RUNNER_TOKEN_SECRET:-local-only-spec-queue-runner-secret-CHANGE-ME-outside-local}
 services:
   postgres:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     container_name: openjcockpit-postgres
     restart: unless-stopped
     # A named volume, so the data survives `docker compose down` (an anonymous one is replaced by an empty volume
@@ -47,7 +47,7 @@ services:
       timeout: 5s
       retries: 10
   postgres-init:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +59,7 @@ services:
     restart: "no"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
     container_name: openjcockpit-keycloak
     restart: unless-stopped
     command: ["start-dev", "--import-realm"]
@@ -260,7 +260,7 @@ services:
   # One-shot: the service images run as UID 10001. Named volumes created by an older stack (when the
   # services ran as root) are handed over once; fresh volumes already inherit the image's ownership.
   volume-permissions:
-    image: postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -282,7 +282,7 @@ services:
   #   AGENTIC_CONTAINER_ENABLED=true docker compose --profile docker-jobs up
   # Nothing executes in the job container yet, so the default stack runs without it.
   docker-socat:
-    image: alpine/socat@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
+    image: alpine/socat@sha256:9377a8c05fe81402d2f68885eb417d485c02c1456b9ca6b8b60ce09064252908
     container_name: openjcockpit-docker-socat
     profiles: ["docker-jobs"]
     restart: unless-stopped
@@ -443,7 +443,7 @@ services:
   # changing EMBABEL_AGENT_SERVICE_BASE_URL / A2A_PUBLIC_BASE_URL (and the LiteLLM agent URLs) only.
   # Pulled as the released image of the OpenJCockpit-Agent-Runtime repository (GitHub Packages).
   embabel-agent-runtime:
-    image: ghcr.io/openjcockpit/embabel-agent-runtime:v0.1.12@sha256:4f3da6f469f9d3b9ea7443ae70e889b9533ce1b3ff0fcbedf015b4b2448b6921
+    image: ghcr.io/openjcockpit/embabel-agent-runtime:v0.1.13@sha256:29c1cf6471d6567e571c1de5fe74f5bb211905c1a7395d3d6bf1d1fadc54447d
     container_name: openjcockpit-embabel-runtime
     restart: unless-stopped
     ports:
@@ -560,7 +560,7 @@ services:
       - git-mcp-workspaces:/git-mcp-workspaces
 
   opa:
-    image: openpolicyagent/opa:1.23.0@sha256:e9feba5a5a7c563f8f2f99a14561f0eb828a49b952ef1f4be1a7a8260c7341c0
+    image: openpolicyagent/opa:1.23.3@sha256:012b67c82077e3cefb3e461a619d76f02edc1ecac8bb6c5eb1488946ecf92b74
     container_name: openjcockpit-opa
     restart: unless-stopped
     # Policies are mounted as plain files (no bundle service) so edits under
