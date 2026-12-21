@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -258,13 +259,40 @@ class WorkflowStartEnrichmentServiceTest {
     }
 
     @Test
-    void anUnknownSpecNameOrAnUnreadableRepositoryKeepsTheNameAndDoesNotFailTheStart() {
+    void anUnknownSpecStopsTheStartSoTheAgentsNeverGetOnlyItsName() {
         var unknown = withSpecs(java.util.Map.of());
-        assertThat(unknown.enrich(selectedSpec("missing.md")).specFile()).isEqualTo("missing.md");
 
+        assertThatThrownBy(() -> unknown.enrich(selectedSpec("001-file-import-corrections/spec.md")))
+                .isInstanceOfSatisfying(WorkflowStartEnrichmentService.SpecUnavailableException.class, e -> {
+                    assertThat(e.notFound()).isTrue();
+                    assertThat(e.getStatusCode().value()).isEqualTo(422);
+                    assertThat(e.getReason()).contains("specs/001-file-import-corrections/spec.md");
+                });
+    }
+
+    @Test
+    void anUnreadableRepositoryStopsTheStartAsRetryable() {
         var broken = new WorkflowStartEnrichmentService(projectRepository, credentialRepository, encryption,
                 (projectId, fileName) -> { throw new IllegalStateException("clone failed"); });
-        assertThat(broken.enrich(selectedSpec("spec-1.md")).specFile()).isEqualTo("spec-1.md");
+
+        assertThatThrownBy(() -> broken.enrich(selectedSpec("spec-1.md")))
+                .isInstanceOfSatisfying(WorkflowStartEnrichmentService.SpecUnavailableException.class, e -> {
+                    assertThat(e.notFound()).isFalse();
+                    assertThat(e.getStatusCode().value()).isEqualTo(503);
+                    assertThat(e.getCause()).isInstanceOf(IllegalStateException.class);
+                });
+    }
+
+    @Test
+    void withAPromptAnUnresolvableSpecNameIsPassedOnBecauseThePromptIsTheInput() {
+        var unknown = withSpecs(java.util.Map.of());
+        var broken = new WorkflowStartEnrichmentService(projectRepository, credentialRepository, encryption,
+                (projectId, fileName) -> { throw new IllegalStateException("clone failed"); });
+        var withPrompt = new WorkflowStartInputDto("Create a spec", "missing.md", null, PROJECT_ID.toString(),
+                null, null, null);
+
+        assertThat(unknown.enrich(withPrompt).specFile()).isEqualTo("missing.md");
+        assertThat(broken.enrich(withPrompt).specFile()).isEqualTo("missing.md");
     }
 
     @Test

@@ -90,6 +90,19 @@ public class RunnerStartStep {
             }
             input = enrichmentService.enrich(new WorkflowStartInputDto(null, claim.specFile(), null,
                     projectId.toString(), null, null, null));
+        } catch (WorkflowStartEnrichmentService.SpecUnavailableException e) {
+            if (e.notFound()) {
+                // Final: the agents would get only the spec's name and invent a spec. Nothing was sent.
+                log.warn("spec-queue.spec-not-found projectId={} itemId={} specFile={}", projectId, claim.itemId(),
+                        claim.specFile());
+                transitions.failStart(projectId, claim.itemId(), SpecQueueFailureReason.PREFLIGHT_FAILED,
+                        SpecQueueEventType.FAILED);
+            } else {
+                log.warn("spec-queue.spec-unreadable projectId={} itemId={} specFile={}", projectId, claim.itemId(),
+                        claim.specFile());
+                transitions.revertStart(projectId, claim.itemId(), RunnerPollErrorCodes.PREFLIGHT_UNAVAILABLE);
+            }
+            return;
         } catch (RuntimeException e) {
             // Nothing was sent, so a transient preflight or enrich error is retried on the next tick.
             log.warn("spec-queue.preflight-unavailable projectId={} itemId={} error={}", projectId, claim.itemId(), e.getClass().getSimpleName());

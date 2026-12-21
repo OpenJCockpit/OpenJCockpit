@@ -8,7 +8,10 @@ import nl.metafactory.aicontrol.repository.ProjectGitCredentialRepository;
 import nl.metafactory.aicontrol.repository.ProjectRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -96,32 +99,63 @@ public class WorkflowStartEnrichmentService {
                     ? encryption.decrypt(credential.getEncryptedSecret()) : "";
         }
 
-        return new WorkflowStartInputDto(input.prompt(), specPayload(projectId, input.specFile()), repositoryUrl,
-                input.projectId(), username, token, baseBranch);
+        boolean specIsTheInput = input.prompt() == null || input.prompt().isBlank();
+        return new WorkflowStartInputDto(input.prompt(), specPayload(projectId, input.specFile(), specIsTheInput),
+                repositoryUrl, input.projectId(), username, token, baseBranch);
     }
 
     /**
-     * The dashboard sends the selected spec's file name. The agents get the spec itself as their input,
-     * read here from the project repository's {@code specs/} folder, so they need neither a git clone nor
-     * git tools to know what to work on. A name that is not a spec of the project is passed on unchanged.
+     * The spec of a start could not be resolved to its content. {@link #notFound()} is final (the name is not
+     * a spec on the project's base branch); otherwise reading failed and a later attempt may succeed.
      */
-    String specPayload(UUID projectId, String specFile) {
+    public static final class SpecUnavailableException extends ResponseStatusException {
+        private final boolean notFound;
+
+        public SpecUnavailableException(boolean notFound, String reason, Throwable cause) {
+            // 422 by code: its HttpStatus constant was renamed in Spring Framework 7.
+            super(notFound ? HttpStatusCode.valueOf(422) : HttpStatus.SERVICE_UNAVAILABLE, reason, cause);
+            this.notFound = notFound;
+        }
+
+        public boolean notFound() {
+            return notFound;
+        }
+    }
+
+    /**
+     * The dashboard and the spec queue send the selected spec's file name. The agents get the spec itself as
+     * their input, read here from the project repository's {@code specs/} folder, so they need neither a git
+     * clone nor git tools to know what to work on.
+     *
+     * <p>When the spec is the run's only input (no prompt), a name that cannot be resolved stops the start
+     * ({@link SpecUnavailableException}): passing the bare name on would have the agents work without the
+     * spec and invent one. With a prompt, the prompt is the input and the name is passed on unchanged.
+     */
+    String specPayload(UUID projectId, String specFile, boolean specIsTheInput) {
         if (specFile == null || specFile.isBlank() || specFile.contains("\n")) {
             return specFile;
         }
         String name = specFile.trim();
+        Optional<String> content;
         try {
-            return specContents.read(projectId, name)
-                    .map(content -> "# Spec: specs/" + name + "\n\n" + content)
-                    .orElseGet(() -> {
-                        log.warn("Selected spec {} not found in the specs folder of project {}; passing its name", name, projectId);
-                        return specFile;
-                    });
+            content = specContents.read(projectId, name);
         } catch (RuntimeException e) {
-            log.warn("Spec {} of project {} could not be read ({}); passing its name", name, projectId,
-                    e.getClass().getSimpleName());
+            log.warn("Spec {} of project {} could not be read ({})", name, projectId, e.getClass().getSimpleName());
+            if (specIsTheInput) {
+                throw new SpecUnavailableException(false, "Spec specs/" + name + " could not be read from the "
+                        + "project repository; try again later", e);
+            }
             return specFile;
         }
+        if (content.isPresent()) {
+            return "# Spec: specs/" + name + "\n\n" + content.get();
+        }
+        log.warn("Selected spec {} not found in the specs folder of project {}", name, projectId);
+        if (specIsTheInput) {
+            throw new SpecUnavailableException(true, "Spec specs/" + name + " was not found on the project's base "
+                    + "branch; merge its branch first", null);
+        }
+        return specFile;
     }
 
     private static String trimToNull(String value) {

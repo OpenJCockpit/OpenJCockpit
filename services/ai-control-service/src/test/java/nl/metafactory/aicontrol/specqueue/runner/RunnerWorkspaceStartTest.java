@@ -130,6 +130,30 @@ class RunnerWorkspaceStartTest {
     }
 
     @Test
+    void aSpecThatIsNotOnTheBaseBranchFailsTheItemWithoutStarting() {
+        when(enrichment.enrich(any())).thenThrow(
+                new WorkflowStartEnrichmentService.SpecUnavailableException(true, "Spec specs/a.md was not found", null));
+
+        step.startNextItem(projectId);
+
+        verify(transitions).failStart(projectId, itemId, SpecQueueFailureReason.PREFLIGHT_FAILED, SpecQueueEventType.FAILED);
+        verify(projectRuns, never()).bindToProjectWorkspace(any(), any(), any(), any(), any());
+        verify(client, never()).startWorkflow(any(), any(), any());
+    }
+
+    @Test
+    void aSpecThatCannotBeReadYetIsRetriedOnTheNextTick() {
+        when(enrichment.enrich(any())).thenThrow(new WorkflowStartEnrichmentService.SpecUnavailableException(false,
+                "Spec specs/a.md could not be read", new IllegalStateException("clone failed")));
+
+        step.startNextItem(projectId);
+
+        verify(transitions).revertStart(projectId, itemId, RunnerPollErrorCodes.PREFLIGHT_UNAVAILABLE);
+        verify(transitions, never()).failStart(any(), any(), any(), any());
+        verify(client, never()).startWorkflow(any(), any(), any());
+    }
+
+    @Test
     void aRejectedStartEndsTheWorkspaceJob() {
         when(projectRuns.bindToProjectWorkspace(any(), any(), any(), any(), any())).thenReturn(Optional.of(bound));
         when(client.startWorkflow(any(), any(), any())).thenReturn(new StartResult.Rejected(200, "blocked by policy"));
