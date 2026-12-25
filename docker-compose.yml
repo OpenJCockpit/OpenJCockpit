@@ -103,7 +103,7 @@ services:
   # Keycloak databases, where --import-realm is skipped). See
   # infrastructure/keycloak/seed-realm-roles.sh.
   keycloak-realm-roles:
-    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     depends_on:
       keycloak:
         condition: service_healthy
@@ -124,7 +124,7 @@ services:
   # See infrastructure/keycloak/local-users/README.md. No-op when the directory
   # contains no *.local.json files, which is the default for a fresh checkout.
   keycloak-local-users:
-    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     depends_on:
       keycloak:
         condition: service_healthy
@@ -146,7 +146,7 @@ services:
   # One-shot seeding of the fixed Playwright E2E test user into the
   # openjcockpit realm. See infrastructure/keycloak/seed-e2e-user.sh.
   keycloak-e2e-user:
-    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     depends_on:
       keycloak:
         condition: service_healthy
@@ -173,7 +173,7 @@ services:
   # only route embabel-agent-runtime takes to the local model (BR-13: OpenAI is NOT
   # proxied). Host port 4100 -- LiteLLM's conventional 4000 collides with the frontend dashboard (OpenJCockpit-frontend).
   litellm:
-    image: ghcr.io/berriai/litellm:1.113.0@sha256:fa0193a7d76e0c23df25d7dc1012724a18e833267242572001a7b470f4e1c982
+    image: ghcr.io/berriai/litellm:1.115.1@sha256:77a5829661ef3bcf03ba661ce9e59668ceaab6e1d1dc6dc52b14811209c43110
     container_name: openjcockpit-litellm
     restart: unless-stopped
     ports:
@@ -223,7 +223,7 @@ services:
   # (runtime model key, agent service MCP key, the one LiteLLM A2A key, ai-control MCP key).
   # See infrastructure/local-seed/seed-local.sh.
   local-seed:
-    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     depends_on:
       litellm:
         condition: service_healthy
