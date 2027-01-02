@@ -59,7 +59,7 @@ services:
     restart: "no"
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.4@sha256:787cf57bff6f1b363a17e15bb87e08b9807159c67c22dc643cf794b740157504
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     container_name: openjcockpit-keycloak
     restart: unless-stopped
     command: ["start-dev", "--import-realm"]
@@ -282,7 +282,7 @@ services:
   #   AGENTIC_CONTAINER_ENABLED=true docker compose --profile docker-jobs up
   # Nothing executes in the job container yet, so the default stack runs without it.
   docker-socat:
-    image: alpine/socat@sha256:9377a8c05fe81402d2f68885eb417d485c02c1456b9ca6b8b60ce09064252908
+    image: alpine/socat@sha256:6571c0947cab25916553097dc2a190f2011ec7b6ffbeaca64da24fcf9f9352f6
     container_name: openjcockpit-docker-socat
     profiles: ["docker-jobs"]
     restart: unless-stopped
